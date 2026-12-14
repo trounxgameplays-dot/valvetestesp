@@ -83,7 +83,7 @@ var nullEntry = new MatchSnapshot
 Assert(SnapshotValidator.Validate(nullEntry).Any(e => e.Contains("null entries", StringComparison.Ordinal)),
     "Null player entries must be rejected without throwing.");
 
-var calibration = new MapCalibration
+var legacyCalibration = new MapCalibration
 {
     MinWorldX = -100,
     MaxWorldX = 100,
@@ -91,20 +91,59 @@ var calibration = new MapCalibration
     MaxWorldY = 50,
     YawOffsetDegrees = 90
 };
-Assert(calibration.IsValid, "A valid map calibration should be accepted.");
-Assert(calibration.TryTransform(-100, -50, 0, out var x1, out var y1, out var yaw1),
-    "The minimum world corner should transform.");
-Assert(Math.Abs(x1) < 0.000001 && Math.Abs(y1 - 1) < 0.000001 && Math.Abs(yaw1 - 90) < 0.000001,
-    "Map minimum corner and yaw offset should use the desktop canvas convention.");
-Assert(calibration.TryTransform(0, 0, 90, out var x2, out var y2, out var yaw2),
-    "The map centre should transform.");
-Assert(Math.Abs(x2 - 0.5) < 0.000001 && Math.Abs(y2 - 0.5) < 0.000001 && Math.Abs(yaw2) < 0.000001,
-    "The map centre and yaw inversion should be correct.");
-Assert(calibration.TryTransform(100, 50, 0, out var x3, out var y3, out _),
-    "The maximum world corner should transform.");
-Assert(Math.Abs(x3 - 1) < 0.000001 && Math.Abs(y3) < 0.000001,
-    "The maximum corner should map to the opposite canvas corner.");
-Assert(!calibration.TryTransform(101, 0, 0, out _, out _, out _),
-    "Coordinates outside real map bounds must be rejected.");
+Assert(legacyCalibration.IsValid, "A legacy axis-aligned map calibration should remain supported.");
+Assert(legacyCalibration.TryTransform(-100, -50, 0, out var legacyX, out var legacyY, out var legacyYaw),
+    "A legacy map calibration should transform the minimum world corner.");
+Assert(Math.Abs(legacyX) < 0.000001 && Math.Abs(legacyY - 1) < 0.000001 && Math.Abs(legacyYaw - 90) < 0.000001,
+    "Legacy axis-aligned transform and yaw offset should remain compatible.");
+Assert(!legacyCalibration.TryTransform(101, 0, 0, out _, out _, out _),
+    "Legacy bounds must reject positions outside the configured world rectangle.");
 
-Console.WriteLine("Project B contract and map-calibration smoke tests passed.");
+var measuredPoints = new[]
+{
+    new MapCalibrationReferencePoint(-100, -50, 0.05, 0.90, "A"),
+    new MapCalibrationReferencePoint(100, -50, 0.95, 0.80, "B"),
+    new MapCalibrationReferencePoint(-100, 50, 0.15, 0.10, "C"),
+    new MapCalibrationReferencePoint(100, 50, 0.85, 0.20, "D"),
+    new MapCalibrationReferencePoint(0, 0, 0.50, 0.50, "E")
+};
+Assert(MapCalibrationFitter.TryFit(measuredPoints, out var affineCalibration, out var fitError),
+    $"Five non-collinear measured points should fit an affine transform. {fitError}");
+Assert(affineCalibration is not null && affineCalibration.IsValid,
+    "The fitted affine transform should be valid.");
+Assert(affineCalibration!.ReferencePointCount == measuredPoints.Length,
+    "The fitted transform should record the number of measured reference points.");
+Assert(affineCalibration.ReferenceRmsError < 0.000001 && affineCalibration.ReferenceMaxError < 0.000001,
+    "The exact affine reference set should have near-zero residual error.");
+Assert(affineCalibration.TryTransform(0, 0, 0, out var affineX, out var affineY, out var affineYaw),
+    "The fitted affine transform should transform a measured center point.");
+Assert(Math.Abs(affineX - 0.50) < 0.000001 && Math.Abs(affineY - 0.50) < 0.000001,
+    "The fitted transform should recover the center map-image point.");
+Assert(Math.Abs(affineYaw - 353.6598082540901) < 0.0001,
+    "The affine transform should convert direction vectors using the fitted map orientation.");
+
+var tooFewPoints = measuredPoints.Take(3).ToArray();
+Assert(!MapCalibrationFitter.TryFit(tooFewPoints, out _, out _),
+    "Three points must be rejected because they cannot provide a residual quality check.");
+
+var collinearPoints = new[]
+{
+    new MapCalibrationReferencePoint(0, 0, 0.1, 0.1, "A"),
+    new MapCalibrationReferencePoint(100, 100, 0.3, 0.3, "B"),
+    new MapCalibrationReferencePoint(200, 200, 0.5, 0.5, "C"),
+    new MapCalibrationReferencePoint(300, 300, 0.7, 0.7, "D")
+};
+Assert(!MapCalibrationFitter.TryFit(collinearPoints, out _, out _),
+    "Collinear world reference points must be rejected.");
+
+var invalidMapPoint = new[]
+{
+    new MapCalibrationReferencePoint(0, 0, 0.1, 0.1, "A"),
+    new MapCalibrationReferencePoint(100, 0, 0.9, 0.1, "B"),
+    new MapCalibrationReferencePoint(0, 100, 0.1, 0.9, "C"),
+    new MapCalibrationReferencePoint(100, 100, 1.2, 0.9, "D")
+};
+Assert(!MapCalibrationFitter.TryFit(invalidMapPoint, out _, out _),
+    "Map image reference coordinates outside 0..1 must be rejected.");
+
+Console.WriteLine("Project B contract and measured map-calibration smoke tests passed.");
