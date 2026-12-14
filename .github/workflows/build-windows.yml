@@ -28,6 +28,11 @@ jobs:
         run: dotnet publish src/ProjectB.Telemetry.Api/ProjectB.Telemetry.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/api
       - name: Publish desktop
         run: dotnet publish src/ProjectB.Desktop/ProjectB.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/desktop
+      - name: Prepare local map image folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts/desktop/maps -Force | Out-Null
+          Copy-Item maps/README.md artifacts/desktop/maps/README.md
       - uses: actions/upload-artifact@v4
         with:
           name: ProjectB-Windows-x64
