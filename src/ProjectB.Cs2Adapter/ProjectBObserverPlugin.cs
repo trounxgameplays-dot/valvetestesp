@@ -1186,10 +1186,18 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 throw new InvalidOperationException("botEspToken must contain at least 32 characters.");
             if (config.BotEspCaptureIntervalMs is < 50 or > 500)
                 throw new InvalidOperationException("botEspCaptureIntervalMs must be between 50 and 500.");
-            if (!Uri.TryCreate(config.BotEspEndpoint, UriKind.Absolute, out var botEspUri) ||
-                botEspUri.Scheme != Uri.UriSchemeHttp ||
-                !botEspUri.IsLoopback)
-                throw new InvalidOperationException("botEspEndpoint must be a local loopback HTTP address on the overlay PC.");
+            var validBotEspEndpoint =
+                Uri.TryCreate(config.BotEspEndpoint, UriKind.Absolute, out var botEspUri) &&
+                botEspUri.Scheme == Uri.UriSchemeHttp &&
+                botEspUri.Port == 5106 &&
+                botEspUri.AbsolutePath == "/" &&
+                (botEspUri.IsLoopback ||
+                 (System.Net.IPAddress.TryParse(botEspUri.Host, out var botEspAddress) &&
+                  BotEspNetworkSettings.IsPrivateOrVpnIPv4(botEspAddress)));
+
+            if (!validBotEspEndpoint)
+                throw new InvalidOperationException(
+                    "botEspEndpoint must use HTTP port 5106 and point to localhost or a private/VPN IPv4 address on the overlay PC. Remote mode must use an encrypted VPN or isolated lab network.");
         }
     }
 
