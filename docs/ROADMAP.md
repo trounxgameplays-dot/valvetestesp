@@ -4,7 +4,7 @@
 2. Visual refinement: four-metric dashboard, roster search/team filters, selected-player focus, direction markers, alive/dead state, freshness diagnostics and expanded smoke tests.
 3. Server adapter: CounterStrikeSharp CS2 server plugin, server identity binding, remote HTTPS enforcement, server-side pseudonymous player IDs and real map-calibration input.
 4. Live transport: SignalR/WebSocket push, server-scoped subscriptions, 10-second heartbeat, automatic reconnect, capped manual retry loop and HTTP fallback.
-5. Map calibration: guided, map-specific transforms from measured/authorized map metadata.
+5. Measured map calibration: local real map images, admin-only landmark capture from the CS2 dedicated server, multi-point affine least-squares fitting, residual quality gates, and persisted reference-pair audit trail.
 6. Event timeline: round start, player death, damage and objective events correlated to server ticks.
 7. Detection workspace: explainable signals, evidence links, thresholds and false-positive review.
 8. Persistence: SQLite, audit history, CSV/JSON exports and retention controls.
