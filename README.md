@@ -7,8 +7,8 @@ Project B is an operator-facing server-observability application. It displays re
 ## Release downloads
 
 The GitHub Actions workflow publishes:
-- `ProjectB-Setup-0.11.0-rc1.exe`: Windows installer. Its default setup type installs only the CS2 overlay and tutorial; the full desktop/API/adapter stack is optional.
-- `ProjectB-Release-Candidate-0.11.0-rc1.zip`: installer plus server adapter/configuration and operator documentation.
+- `ProjectB-Overlay-0.11.0.exe`: self-contained Windows x64 overlay application. Download and open it directly.
+- `ProjectB-Overlay-Package-0.11.0-rc1.zip`: same executable plus quick-start and troubleshooting documentation.
 
 See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
@@ -26,13 +26,11 @@ See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 ## Quick start — overlay only
 
-1. Download and run `ProjectB-Setup-0.11.0-rc1.exe`.
-2. Keep **Somente Overlay CS2 (recomendado)** selected and continue. The installer creates a desktop shortcut and opens the overlay after setup.
-3. Approve the one-time Windows UAC prompt if it appears; it copies only `gamestate_integration_projectb.cfg` into the CS2 config folder.
-4. Start or restart CS2. The GSI file is loaded by the game when it starts.
-5. When the HUD says **GSI CONECTADO**, it is working. Use Ctrl+Shift+O to hide/show and Ctrl+Shift+Q to exit.
-
-CS2 should be in borderless/windowed mode for a desktop topmost overlay. Exclusive fullscreen may cover ordinary Windows overlay windows.
+1. Download `ProjectB-Overlay-0.11.0.exe` and double-click it. No .NET runtime, API, server plugin or terminal command is needed.
+2. On first launch the overlay creates its own GSI token and writes a separate `gamestate_integration_projectb.cfg` in your CS2 config folder. Approve the Windows UAC copy prompt if it appears; it copies only the Project B file and leaves Logitech untouched.
+3. Start or restart CS2 so it loads the new GSI config. The HUD should change to **GSI CONECTADO**.
+4. Run CS2 in borderless/windowed mode if the overlay is not visible over exclusive fullscreen.
+5. `Ctrl+Shift+O` hides/shows the HUD; `Ctrl+Shift+Q` closes it.
 
 ## Full Project B stack
 
