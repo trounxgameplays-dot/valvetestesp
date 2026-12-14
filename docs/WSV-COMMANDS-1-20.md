@@ -1,7 +1,7 @@
 # WSV — cadeia de comandos 1 a 20
 
 Branch: \`wsv/phase-01-baseline\`  
-Base de código: Project B Overlay 0.13.0, commit \`fa3719ab0cf006c19b618ce3e66a73d3d6651166\`  
+Base de código: Project B Overlay 0.14.0, commit \`fa3719ab0cf006c19b618ce3e66a73d3d6651166\`  
 PR de validação documental: #1 (aberto como draft; não mesclado).
 
 ## Escopo desta entrega
@@ -28,13 +28,13 @@ Não fazer alterações de Registro, não mexer no GSI Logitech, não abrir list
 | 13 | Workspace anti-cheat | **Já implementado** — candidatos explicáveis, evidências, revisão manual e estados de falso positivo. | Definir casos de teste e critérios com equipe. |
 | 14 | Persistência e segurança | **Já implementado** — SQLite, exportação, HMAC, timestamps, nonce anti-replay e credenciais separadas. | Rever retenção e rotação dos segredos. |
 | 15 | Cenários sintéticos e replay de testes | **Pendente** — ampliar os smoke tests para reproduzir sessões determinísticas e medir falsos positivos/negativos. | Relatório reproduzível por cenário. |
-| 16 | Relay seguro para múltiplos servidores remotos | **Pendente** — 0.13.0 usa loopback; servidor e overlay precisam estar na mesma máquina. | Relay HTTPS/VPN autenticado, com isolamento por serverId e sessão. |
+| 16 | Relay seguro para múltiplos servidores remotos | **Pendente** — 0.14.0 usa loopback; servidor e overlay precisam estar na mesma máquina. | Relay HTTPS/VPN autenticado, com isolamento por serverId e sessão. |
 | 17 | Diagnóstico de ambiente Windows | **Script adicionado à branch** — verifica arquivos, tokens sem revelar valores, listeners, processo e plugin; não altera Registro/firewall. | Executar e revisar saída no host Windows. |
-| 18 | Build e testes WSV | **Base 0.13.0 aprovada** — Actions run #147 passou nos 12 passos; o branch WSV ainda precisa de validação própria. | Workflow Windows x64 aprovado no PR. |
-| 19 | Pacote e hashes | **Base 0.13.0 extraída e verificada** — EXE x64 e ZIP conferidos por SHA-256. | Gerar pacote WSV depois do relay e dos ajustes finais. |
-| 20 | Aceite operacional e tutorial | **Parcial** — tutorial 0.13.0 existe; falta o teste de ponta a ponta no servidor e computador de destino. | Evidência de GSI, feed, caixas, logs e encerramento limpo. |
+| 18 | Build e testes WSV | **Base 0.14.0 aprovada** — Actions run #147 passou nos 12 passos; o branch WSV ainda precisa de validação própria. | Workflow Windows x64 aprovado no PR. |
+| 19 | Pacote e hashes | **Base 0.14.0 extraída e verificada** — EXE x64 e ZIP conferidos por SHA-256. | Gerar pacote WSV depois do relay e dos ajustes finais. |
+| 20 | Aceite operacional e tutorial | **Parcial** — tutorial 0.14.0 existe; falta o teste de ponta a ponta no servidor e computador de destino. | Evidência de GSI, feed, caixas, logs e encerramento limpo. |
 
-## Limitações conhecidas da versão-base 0.13.0
+## Limitações conhecidas da versão-base 0.14.0
 - O feed de overlay inclui bots e jogadores adversários somente após confirmação de linha de visão pelo servidor.
 - O receiver Bot ESP escuta apenas em loopback \`127.0.0.1:5106\`; não serve para servidores remotos.
 - O adaptador exige um servidor dedicado CounterStrikeSharp e não é um plugin para a pasta do executável do cliente.
