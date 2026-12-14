@@ -23,6 +23,19 @@ jobs:
       - name: Restore
         run: dotnet restore ProjectB.sln
 
+      - name: Validate WSV PowerShell diagnostics syntax
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('scripts/Inspect-CS2ClientModule.ps1', 'scripts/Test-WSVEnvironment.ps1')
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+            Write-Host "PowerShell syntax OK: $file"
+          }
+
       - name: Snapshot, event, detection, SQLite, map-calibration and security smoke tests
         run: dotnet run --project tests/ProjectB.SmokeTests/ProjectB.SmokeTests.csproj -c Release
 
@@ -63,7 +76,9 @@ jobs:
             "artifacts/docs/BOT-ESP-SETUP.md",
             "artifacts/docs/DEPLOYMENT-CHECKLIST.md",
             "artifacts/docs/WSV-INPUT-AUDIT.md",
-            "artifacts/docs/WSV-COMMANDS-1-20.md"
+            "artifacts/docs/WSV-COMMANDS-1-20.md",
+            "artifacts/docs/WSV-COMMANDS-1-100.md",
+            "artifacts/scripts/Inspect-CS2ClientModule.ps1"
           )
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
@@ -89,6 +104,7 @@ jobs:
           Copy-Item "artifacts/docs/BOT-ESP-SETUP.md" artifacts/package/
           Copy-Item "artifacts/docs/WSV-INPUT-AUDIT.md" artifacts/package/
           Copy-Item "artifacts/docs/WSV-COMMANDS-1-20.md" artifacts/package/
+          Copy-Item "artifacts/docs/WSV-COMMANDS-1-100.md" artifacts/package/
           Copy-Item "artifacts/README.md" artifacts/package/README.md
 
           New-Item -ItemType Directory -Force -Path artifacts/package/server-plugin, artifacts/package/server-config, artifacts/package/scripts | Out-Null
@@ -101,6 +117,7 @@ jobs:
           Copy-Item "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Install-ProjectB-BotEsp.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Test-WSVEnvironment.ps1" artifacts/package/scripts/
+          Copy-Item "artifacts/scripts/Inspect-CS2ClientModule.ps1" artifacts/package/scripts/
           Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.13.0.zip -CompressionLevel Optimal
 
           if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip")) {
