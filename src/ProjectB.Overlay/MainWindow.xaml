@@ -107,11 +107,15 @@
             </Grid>
 
             <Grid Grid.Row="2" Margin="0,8,0,0">
-                <TextBlock Text="GSI LOCAL  ·  SOMENTE DADOS DISPONIBILIZADOS PELO JOGO"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="GSI LOCAL  ·  DADOS DA SESSÃO"
                            FontSize="8" Foreground="#FF64748B" VerticalAlignment="Center"/>
                 <TextBlock x:Name="HotkeyText" Grid.Column="1"
-                           Text="CTRL+SHIFT+O ocultar/mostrar  ·  CTRL+SHIFT+Q sair"
-                           FontSize="8" Foreground="#FF64748B" HorizontalAlignment="Right"
+                           Text="CTRL+SHIFT+O HUD  ·  CTRL+SHIFT+E ESP LAB  ·  CTRL+SHIFT+Q SAIR"
+                           FontSize="7" Foreground="#FF64748B" HorizontalAlignment="Right"
                            VerticalAlignment="Center"/>
             </Grid>
         </Grid>
