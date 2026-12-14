@@ -34,7 +34,7 @@
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#FF193A32" CornerRadius="7" Padding="11,7" Margin="0,0,10,0">
+                    <Border x:Name="ModeBadge" Background="#FF193A32" CornerRadius="7" Padding="11,7" Margin="0,0,10,0">
                         <TextBlock x:Name="ModeText" Text="ESP DESATIVADO" FontSize="9" FontWeight="Bold"
                                    Foreground="#FF70E0A0"/>
                     </Border>
