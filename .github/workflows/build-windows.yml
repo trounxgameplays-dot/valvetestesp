@@ -1,4 +1,4 @@
-name: Build Windows x64 — Project B 0.13.0
+name: Build Windows x64 — Project B 0.14.0
 on:
   push:
     branches: [ main ]
@@ -92,7 +92,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $overlay = "artifacts/release/ProjectB-Overlay-0.13.0.exe"
+          $overlay = "artifacts/release/ProjectB-Overlay-0.14.0.exe"
           if (-not (Test-Path "artifacts/overlay/ProjectB.Overlay.exe")) { throw "Overlay executable missing." }
           Copy-Item "artifacts/overlay/ProjectB.Overlay.exe" $overlay
           if ((Get-Item $overlay).Length -lt 5MB) { throw "Overlay executable is unexpectedly small." }
@@ -120,17 +120,17 @@ jobs:
           Copy-Item "artifacts/scripts/Test-WSVEnvironment.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Inspect-CS2ClientModule.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Test-ProjectBOverlayLaunch.ps1" artifacts/package/scripts/
-          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.13.0.zip -CompressionLevel Optimal
+          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.14.0.zip -CompressionLevel Optimal
 
-          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip")) {
+          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.14.0.zip")) {
             throw "Overlay package ZIP was not produced."
           }
           Get-FileHash $overlay -Algorithm SHA256 | Format-List
-          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip" -Algorithm SHA256 | Format-List
+          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.14.0.zip" -Algorithm SHA256 | Format-List
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ProjectB-Overlay-0.13.0
+          name: ProjectB-Overlay-0.14.0
           path: artifacts/
           if-no-files-found: error
           retention-days: 90
