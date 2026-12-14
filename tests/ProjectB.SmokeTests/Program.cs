@@ -90,6 +90,27 @@ var validBotEsp = new BotEspSnapshot
             Health = 100,
             IsAlive = true
         }
+    },
+    VisibleEnemyPlayers = new[]
+    {
+        new VisiblePlayerTarget
+        {
+            PlayerId = "player-slot:7",
+            DisplayName = "VISIBLE PLAYER",
+            Team = "T",
+            OriginX = 360,
+            OriginY = -100,
+            OriginZ = 0,
+            MinsX = -16,
+            MinsY = -16,
+            MinsZ = 0,
+            MaxsX = 16,
+            MaxsY = 16,
+            MaxsZ = 72,
+            Health = 91,
+            IsAlive = true,
+            LineOfSightConfirmed = true
+        }
     }
 };
 Assert(BotEspSnapshotValidator.Validate(validBotEsp).Count == 0,
@@ -100,6 +121,7 @@ var restoredBotEsp = JsonSerializer.Deserialize<BotEspSnapshot>(serializedBotEsp
 Assert(restoredBotEsp is not null &&
        BotEspSnapshotValidator.Validate(restoredBotEsp).Count == 0 &&
        restoredBotEsp.EnemyBots.Count == 1 &&
+       restoredBotEsp.VisibleEnemyPlayers.Count == 1 &&
        restoredBotEsp.ObserverSteamId == validBotEsp.ObserverSteamId,
     "Bot ESP snapshots must preserve the observer identity, camera and bot-only target list through JSON.");
 
@@ -132,6 +154,17 @@ var deadBotEspTarget = validBotEsp with
 };
 Assert(BotEspSnapshotValidator.Validate(deadBotEspTarget).Any(error => error.Contains("living bots")),
     "The live Bot ESP contract must reject dead targets.");
+
+var hiddenHumanTarget = validBotEsp with
+{
+    VisibleEnemyPlayers = new[]
+    {
+        validBotEsp.VisibleEnemyPlayers[0] with { LineOfSightConfirmed = false }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(hiddenHumanTarget)
+        .Any(error => error.Contains("line-of-sight", StringComparison.Ordinal)),
+    "Human player targets without server-confirmed line of sight must be rejected.");
 
 
 var validPlayer = new PlayerSnapshot
