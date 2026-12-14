@@ -2,8 +2,8 @@ namespace ProjectB.Contracts;
 
 /// <summary>
 /// Dedicated-server feed for the Project B entity overlay.
-/// Human opponent targets are allowed only when the server confirms line of sight
-/// to head, torso and lower-body sample points. Occluded human coordinates are excluded.
+/// Bot and human opponent targets are included only when the server confirms line of sight
+/// to head, torso and lower-body sample points. Occluded target coordinates are excluded.
 /// </summary>
 public sealed record BotEspSnapshot
 {
@@ -47,6 +47,7 @@ public sealed record BotEspTarget
     public double MaxsZ { get; init; }
     public int Health { get; init; }
     public bool IsAlive { get; init; }
+    public bool LineOfSightConfirmed { get; init; }
 }
 
 public sealed record VisiblePlayerTarget
@@ -159,6 +160,8 @@ public static class BotEspSnapshotValidator
                     errors.Add($"Health for bot {bot.BotId} must be between 0 and 100.");
                 if (!bot.IsAlive || bot.Health <= 0)
                     errors.Add($"Only living bots may be included in enemyBots.");
+                if (!bot.LineOfSightConfirmed)
+                    errors.Add($"Bot {bot.BotId} requires server-confirmed line-of-sight.");
             }
         }
 
