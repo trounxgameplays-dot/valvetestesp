@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private string? _observerSteamId;
     private string? _observerDisplayName;
     private BotEspSnapshot? _latestBotEspSnapshot;
-    private bool _botEspSnippetWritten;
+    private string? _botEspSnippetSteamId;
     private static readonly System.Text.Json.JsonSerializerOptions BotEspJsonOptions =
         new(System.Text.Json.JsonSerializerDefaults.Web);
     private DateTimeOffset? _lastGsiUpdateUtc;
@@ -76,6 +76,7 @@ public partial class MainWindow : Window
             catch (Exception botEspException)
             {
                 App.Log($"Bot ESP receiver could not start; normal GSI HUD remains available: {botEspException}");
+                _botEspReceiver = null;
                 EspBotButton.IsEnabled = false;
             }
 
@@ -274,7 +275,8 @@ public partial class MainWindow : Window
         _observerDisplayName = snapshot.PlayerName;
         EspBotButton.IsEnabled = _botEspReceiver is not null;
 
-        if (_botEspReceiver is null || _botEspSnippetWritten)
+        if (_botEspReceiver is null ||
+            string.Equals(_botEspSnippetSteamId, _observerSteamId, StringComparison.Ordinal))
             return;
 
         try
@@ -282,7 +284,7 @@ public partial class MainWindow : Window
             var path = BotEspIntegrationInstaller.WriteServerConfigSnippet(
                 _observerSteamId,
                 _botEspToken);
-            _botEspSnippetWritten = true;
+            _botEspSnippetSteamId = _observerSteamId;
             App.Log($"Bot-only server config snippet created at {path}; secret value was not logged.");
         }
         catch (Exception exception)
