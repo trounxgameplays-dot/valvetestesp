@@ -36,7 +36,7 @@ O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo
 
 - \`GsiHttpReceiver\`: receiver HTTP local de GSI.
 - \`BotEspHttpReceiver\`: receiver autenticado do feed de teste.
-- \`BotEspSnapshot\`: contrato restrito a alvos \`bot-slot:\`; o validador rejeita IDs fora desse formato.
+- \`BotEspSnapshot\`: contrato separado para bots (\`bot-slot:\`) e jogadores humanos visíveis (\`player-slot:\`), com confirmação server-side de linha de visão obrigatória para alvos humanos.
 - \`BotEspOverlayWindow\`: janela WPF transparente/click-through, projeção dos volumes 3D em caixas 2D e atualização do desenho.
 - \`ProjectBObserverPlugin\`: adaptador de servidor com captura periódica e envio autenticado.
 - O feed administrativo geral e o Bot ESP são canais distintos; manter essa separação.
@@ -45,8 +45,8 @@ O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo
 
 1. Preservar a configuração Logitech e o GSI funcional.
 2. Não executar mudanças de Registro ou permissões globais sem necessidade comprovada.
-3. Manter o overlay de teste ligado a dados de agentes/bots de laboratório enviados pelo servidor.
-4. Manter os participantes humanos na visão administrativa de mapa, timeline e auditoria; não expor coordenadas ocultas deles em overlay de jogo.
+3. Manter o overlay de teste ligado a bots e jogadores humanos somente quando o servidor confirmar linha de visão para o observador.
+4. Manter a telemetria administrativa dos participantes em canal próprio; não enviar coordenadas de jogadores humanos ocultos ao overlay de jogo.
 5. Alimentar o overlay por telemetria autenticada, não por leitura/injeção no processo do cliente.
 6. Registrar métricas de frescor, atraso, perda de pacotes, reconexão e validade do mapa.
 7. Não publicar tokens, segredos, SteamIDs crus ou dados pessoais no GitHub.
