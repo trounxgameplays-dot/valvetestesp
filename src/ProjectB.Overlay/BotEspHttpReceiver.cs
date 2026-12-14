@@ -18,7 +18,6 @@ public sealed class BotEspHttpReceiver : IAsyncDisposable
 
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _shutdown = new();
-    private readonly IPAddress _bindAddress;
     private readonly IPAddress? _allowedRemoteAddress;
     private Task? _loop;
     private string _expectedToken = string.Empty;
@@ -47,7 +46,6 @@ public sealed class BotEspHttpReceiver : IAsyncDisposable
             throw new ArgumentException("O IP autorizado do servidor deve ser privado/VPN.", nameof(allowedRemoteAddress));
         }
 
-        _bindAddress = bindAddress;
         _allowedRemoteAddress = allowedRemoteAddress;
         _listener = new TcpListener(bindAddress, DefaultPort);
     }
