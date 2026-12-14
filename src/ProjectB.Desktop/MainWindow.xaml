@@ -28,6 +28,14 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="MinHeight" Value="34"/>
         </Style>
+        <DrawingBrush x:Key="MapGridBrush" TileMode="Tile" Viewport="0,0,44,44" ViewportUnits="Absolute" Viewbox="0,0,44,44" ViewboxUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,44,44"/></GeometryDrawing.Geometry>
+                    <GeometryDrawing.Pen><Pen Brush="#1A2A40" Thickness="1"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
     </Window.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -81,25 +89,15 @@
                             <TextBlock x:Name="MapMeta" Text="Waiting for authorized server telemetry" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="CalibrationModeCheckBox" Content="PICK MAP POINT" IsEnabled="False" Foreground="#FACC15" FontSize="9" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Enable this mode and click a landmark on the loaded local map image to copy its normalized coordinates."/>
                             <Border Background="#102A24" BorderBrush="#1E5A43" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,10,0"><TextBlock Text="LIVE SNAPSHOT" FontSize="9" Foreground="#4ADE80" FontWeight="Bold"/></Border>
                             <TextBlock x:Name="TickText" Text="TICK —" FontSize="10" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Grid>
                     <Border Grid.Row="1" Background="#080F1C" CornerRadius="13" BorderBrush="#263751" BorderThickness="1" ClipToBounds="True">
                         <Grid>
-                            <Canvas x:Name="MapCanvas" Margin="12" ClipToBounds="True">
-                                <Canvas.Background>
-                                    <DrawingBrush TileMode="Tile" Viewport="0,0,44,44" ViewportUnits="Absolute" Viewbox="0,0,44,44" ViewboxUnits="Absolute">
-                                        <DrawingBrush.Drawing>
-                                            <GeometryDrawing Brush="Transparent">
-                                                <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,44,44"/></GeometryDrawing.Geometry>
-                                                <GeometryDrawing.Pen><Pen Brush="#1A2A40" Thickness="1"/></GeometryDrawing.Pen>
-                                            </GeometryDrawing>
-                                        </DrawingBrush.Drawing>
-                                    </DrawingBrush>
-                                </Canvas.Background>
-                            </Canvas>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="EmptyState">
+                            <Canvas x:Name="MapCanvas" Margin="12" ClipToBounds="True" Background="{StaticResource MapGridBrush}"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" x:Name="EmptyState">
                                 <TextBlock Text="◈" FontSize="46" Foreground="#3B82F6" HorizontalAlignment="Center"/>
                                 <TextBlock Text="NO SERVER SNAPSHOT" FontSize="12" FontWeight="Bold" Foreground="#A8B5C8" HorizontalAlignment="Center" Margin="0,11,0,0"/>
                                 <TextBlock Text="Connect your authorized server adapter to populate the map." FontSize="10" Foreground="#65758D" HorizontalAlignment="Center" Margin="0,6,0,0"/>
@@ -184,7 +182,7 @@
         </Grid>
         <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="PROJECT B  •  COMMAND 4/10  •  REALTIME SERVER CONSOLE" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="PROJECT B  •  COMMAND 5/10  •  MEASURED MAP CALIBRATION" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="WINDOWS 11  /  X64" FontSize="9" Foreground="#60A5FA" FontWeight="Bold" VerticalAlignment="Center"/>
         </Grid>
     </Grid>
