@@ -5,7 +5,7 @@
         Width="540" Height="190"
         WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent"
-        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        Topmost="True" ShowInTaskbar="True" ShowActivated="True"
         WindowStartupLocation="Manual"
         Loaded="Window_Loaded" Closed="Window_Closed">
     <Border Background="{StaticResource HudPanel}"
