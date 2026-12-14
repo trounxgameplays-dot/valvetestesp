@@ -73,15 +73,12 @@ else { Add-Check 'Config Bot ESP' 'PENDENTE' $botConfigPath }
 
 $gameProcess = Get-Process -Name 'cs2' -ErrorAction SilentlyContinue | Select-Object -First 1
 Add-Check 'Processo do jogo' $(if ($gameProcess) {'ATIVO'} else {'NÃO ATIVO'}) $(if ($gameProcess) {"PID $($gameProcess.Id)"} else {'cs2.exe não está em execução'})
-foreach ($item in @(
+$ports = @(
     @{ Port = 5000; Name = 'Logitech GSI externo' },
     @{ Port = 5105; Name = 'GSI Project B' },
     @{ Port = 5106; Name = 'Bot ESP receiver' },
     @{ Port = 5098; Name = 'Project B API' }
-)) {
-    $listening = Test-LoopbackPort -Port $item.Port
-    Add-Check "Porta $($item.Port)" $(if ($listening) {'ESCUTANDO'} else {'FECHADA'}) $item.Name
-}
+)
 
 if ($LaunchOverlay) {
     if ([string]::IsNullOrWhiteSpace($OverlayExe)) {
@@ -96,6 +93,12 @@ if ($LaunchOverlay) {
         catch { Add-Check 'Inicialização do overlay' 'ERRO' $_.Exception.Message }
     }
     else { Add-Check 'Inicialização do overlay' 'NÃO LOCALIZADO' $OverlayExe }
+}
+
+# Check listeners after the optional overlay launch.
+foreach ($item in $ports) {
+    $listening = Test-LoopbackPort -Port $item.Port
+    Add-Check "Porta $($item.Port)" $(if ($listening) {'ESCUTANDO'} else {'FECHADA'}) $item.Name
 }
 
 if (-not [string]::IsNullOrWhiteSpace($ServerRoot)) {
