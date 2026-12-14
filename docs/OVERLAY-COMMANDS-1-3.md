@@ -20,7 +20,7 @@
 - Loopback-only receiver at `http://127.0.0.1:5105/gsi`; the existing Logitech endpoint on port 5000 remains untouched.
 - Random local GSI token saved under `%LOCALAPPDATA%\ProjectB\gsi-token.txt`.
 - On first launch, the overlay writes `gamestate_integration_projectb.cfg` into the CS2 `game\csgo\cfg` folder. If Windows denies access, it asks for UAC approval for that copy only.
-- Config requests provider, map, round, local player state, local player weapons, local match stats and player position. It intentionally does not request `allplayers_*`, all grenades or spectator-wide enemy positions.
+- Config requests provider, map, round, local player state, local player weapons, local match stats and . It intentionally does not request `allplayers_*`, all grenades or spectator-wide enemy positions.
 - The receiver validates the GSI auth token, accepts local requests only and merges GSI delta payloads.
 - The HUD marks the feed disconnected after 18 seconds without a heartbeat/update.
 

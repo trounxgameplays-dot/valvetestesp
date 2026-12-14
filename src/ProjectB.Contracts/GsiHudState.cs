@@ -68,7 +68,7 @@ public sealed class GsiStateAccumulator
             return false;
         }
 
-        var suppliedToken = ReadString(incoming["auth"]?["token"]);
+        var suppliedToken = ReadString(incoming["auth"]?["token"]) ?? string.Empty;
         if (!TokenMatches(suppliedToken, expectedToken))
         {
             error = "invalid_gsi_token";
