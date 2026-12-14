@@ -42,6 +42,11 @@ public static class SnapshotValidator
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var p in snapshot.Players)
             {
+                if (p is null)
+                {
+                    errors.Add("players cannot contain null entries.");
+                    continue;
+                }
                 if (string.IsNullOrWhiteSpace(p.PlayerId) || p.PlayerId.Length > 80) errors.Add("Every player requires a playerId of at most 80 characters.");
                 else if (!ids.Add(p.PlayerId)) errors.Add($"Duplicate playerId: {p.PlayerId}.");
                 if (p.DisplayName is null || p.DisplayName.Length > 40) errors.Add("displayName must be at most 40 characters.");
