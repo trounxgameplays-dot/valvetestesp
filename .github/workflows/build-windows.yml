@@ -36,7 +36,7 @@ jobs:
         run: dotnet publish src/ProjectB.Desktop/ProjectB.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/desktop
 
       - name: Publish transparent CS2 overlay (self-contained win-x64)
-        run: dotnet publish src/ProjectB.Overlay/ProjectB.Overlay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/overlay
+        run: dotnet publish src/ProjectB.Overlay/ProjectB.Overlay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/overlay
 
       - name: Prepare installer payload
         shell: pwsh
@@ -69,7 +69,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $overlay = "artifacts/release/ProjectB-Overlay-0.11.1.exe"
+          $overlay = "artifacts/release/ProjectB-Overlay-0.11.2.exe"
           if (-not (Test-Path "artifacts/overlay/ProjectB.Overlay.exe")) { throw "Overlay executable missing." }
           Copy-Item "artifacts/overlay/ProjectB.Overlay.exe" $overlay
           if ((Get-Item $overlay).Length -lt 5MB) { throw "Overlay executable is unexpectedly small." }
@@ -80,17 +80,17 @@ jobs:
           Copy-Item "artifacts/docs/OVERLAY-COMMANDS-4-5.md" artifacts/package/
           Copy-Item "artifacts/docs/OVERLAY-ROADMAP.md" artifacts/package/
           Copy-Item "artifacts/README.md" artifacts/package/README.md
-          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.11.1.zip -CompressionLevel Optimal
+          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.11.2.zip -CompressionLevel Optimal
 
-          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.11.1.zip")) {
+          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.11.2.zip")) {
             throw "Overlay package ZIP was not produced."
           }
           Get-FileHash $overlay -Algorithm SHA256 | Format-List
-          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.11.1.zip" -Algorithm SHA256 | Format-List
+          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.11.2.zip" -Algorithm SHA256 | Format-List
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ProjectB-Overlay-0.11.1
+          name: ProjectB-Overlay-0.11.2
           path: artifacts/
           if-no-files-found: error
           retention-days: 90
