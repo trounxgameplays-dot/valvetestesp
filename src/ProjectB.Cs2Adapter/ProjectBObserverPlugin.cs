@@ -111,7 +111,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     TimerFlags.REPEAT);
 
                 Logger.LogInformation(
-                    "Bot-only ESP enabled for observer SteamID {ObserverSteamId}; local endpoint {Endpoint}; interval {Interval} ms.",
+                    "ESP enabled for observer SteamID {ObserverSteamId}; local endpoint {Endpoint}; interval {Interval} ms.",
                     _config.BotEspObserverSteamId,
                     _config.BotEspEndpoint,
                     _config.BotEspCaptureIntervalMs);
@@ -900,7 +900,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
             if (BotEspSnapshotValidator.Validate(snapshot).Count > 0)
             {
-                Logger.LogDebug("Bot ESP snapshot rejected by the bot-only contract validator.");
+                Logger.LogDebug("ESP snapshot rejected by the contract validator.");
                 return;
             }
 
