@@ -1,16 +1,18 @@
 # Project B — Server Observer
 
-Command 1/10 · Foundation  
+Command 2/10 · Dashboard refinement  
 Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core telemetry API
 
 Project B is an operator-facing live server-observability application. It displays player coordinates and match metadata supplied by an authorized, server-side telemetry adapter. It does not attach to the CS2 process, inspect client memory, inject code, install drivers, or draw over the game window.
 
 ## What Command 1 includes
-- WPF desktop dashboard with a live tactical coordinate canvas and player list.
+- WPF desktop operator dashboard with live coordinate canvas, four summary metrics and player roster.
 - ASP.NET Core API accepting authenticated server snapshots.
 - Shared, versioned JSON contract for server integration.
 - Input validation, monotonic tick checks, and bearer-token authentication.
-- No mock players are inserted: the map remains empty until a server sends a real snapshot.
+- No mock players are inserted: the map remains empty until a server sends a valid snapshot.
+- Roster search, team filters, selected-player focus, direction markers and alive/dead state.
+- Snapshot freshness indicators (live, delayed, stale) and clear API/token error states.
 - Windows x64 build workflow and Inno Setup installer definition.
 
 ## Requirements
@@ -61,4 +63,4 @@ Build outputs are written to `artifacts/`. To create an installer, first publish
 dotnet run --project .\tests\ProjectB.SmokeTests\ProjectB.SmokeTests.csproj
 ```
 
-See `docs/ROADMAP.md` for the ten-command plan and `docs/SECURITY.md` for deployment guidance.
+See `docs/ROADMAP.md` for the ten-command plan, `docs/COMMAND-2.md` for this UI refinement, `docs/TELEMETRY-CONTRACT.md` for server integration and `docs/SECURITY.md` for deployment guidance.
