@@ -58,12 +58,15 @@ public sealed class MapCalibration
                     ReferencePointCount < 4 ||
                     ReferenceRmsError < 0 ||
                     ReferenceMaxError < 0 ||
-                    (ReferencePoints is not null &&
-                     (ReferencePoints.Length != ReferencePointCount || ReferencePoints.Any(point =>
-                         point is null ||
-                         !double.IsFinite(point.WorldX) || !double.IsFinite(point.WorldY) ||
-                         !double.IsFinite(point.MapX) || !double.IsFinite(point.MapY) ||
-                         point.MapX is < 0 or > 1 || point.MapY is < 0 or > 1))))
+                    ReferencePoints is null ||
+                    ReferencePoints.Length != ReferencePointCount ||
+                    ReferencePoints.Any(point =>
+                        point is null ||
+                        string.IsNullOrWhiteSpace(point.Label) ||
+                        point.Label.Length > 32 ||
+                        !double.IsFinite(point.WorldX) || !double.IsFinite(point.WorldY) ||
+                        !double.IsFinite(point.MapX) || !double.IsFinite(point.MapY) ||
+                        point.MapX is < 0 or > 1 || point.MapY is < 0 or > 1))
                 {
                     return false;
                 }
