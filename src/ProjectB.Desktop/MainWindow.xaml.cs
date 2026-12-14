@@ -377,7 +377,7 @@ public partial class MainWindow : Window
         }
 
         _playersView?.Refresh();
-        EmptyState.Visibility = snapshot.Players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = snapshot.Players.Count == 0 && _mapImage is null ? Visibility.Visible : Visibility.Collapsed;
         LastUpdateText.Text = $"Server time: {snapshot.CapturedAtUtc.ToLocalTime():HH:mm:ss.fff}";
         DrawPlayers();
     }
@@ -411,7 +411,7 @@ public partial class MainWindow : Window
         _selectedPlayerId = null;
         _players.Clear();
         _playersView?.Refresh();
-        EmptyState.Visibility = Visibility.Visible;
+        EmptyState.Visibility = _mapImage is null ? Visibility.Visible : Visibility.Collapsed;
         MapMeta.Text = "Waiting for authorized server telemetry";
         TickText.Text = "TICK —";
         ServerMeta.Text = "SERVER —";
@@ -563,6 +563,8 @@ public partial class MainWindow : Window
             image.Freeze();
 
             _mapImage = image;
+            if (_lastSnapshot is null)
+                EmptyState.Visibility = Visibility.Collapsed;
             MapCanvas.Background = new ImageBrush(image)
             {
                 Stretch = Stretch.Uniform,
