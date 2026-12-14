@@ -302,7 +302,7 @@
         </Grid>
         <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="PROJECT B  •  COMMAND 7/10  •  DETECTION & EVIDENCE REVIEW" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="PROJECT B  •  COMMAND 7/10  •  DETECTION &amp; EVIDENCE REVIEW" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="WINDOWS 11  /  X64" FontSize="9" Foreground="#60A5FA" FontWeight="Bold" VerticalAlignment="Center"/>
         </Grid>
     </Grid>
