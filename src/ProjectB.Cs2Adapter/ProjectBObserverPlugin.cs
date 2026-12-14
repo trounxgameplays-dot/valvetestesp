@@ -942,6 +942,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 targetOrigin.Z + sampleHeight);
 
             var trace = Trace.TraceEndShape(observerEye, endpoint, observerPawn);
+            if (!trace.DidHit())
+                return false;
+
             var hit = trace.HitEntity();
             if (hit is null || !hit.IsValid || hit.Index != targetPawn.Index)
                 return false;
