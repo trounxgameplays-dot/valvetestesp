@@ -14,7 +14,7 @@ Use this checklist on the Windows operator machine and the authorized CS2 dedica
 
 ## B. API host credentials
 
-- [ ] Run `Configure-ProjectB.ps1` under the Windows account that will run the API.
+- [ ] Run `Configure-ProjectB.ps1 -Role ApiHost` under the Windows account that will run the API (or use `Combined` for one local API+desktop host).
 - [ ] Set one server ID, no longer than 80 characters.
 - [ ] Set four different secrets, each at least 32 characters: operator, reader, server and signing.
 - [ ] Protect the Windows account and do not share the credential values in chat or commit them to Git.
@@ -32,7 +32,7 @@ Use this checklist on the Windows operator machine and the authorized CS2 dedica
 - [ ] Confirm SignalR connects or the HTTP fallback remains active.
 - [ ] Keep the desktop operator token separate from the read-only token.
 
-For a separate operator workstation, configure its user environment with the HTTPS API URL, the server ID and the operator token. Never copy the server token or HMAC signing secret to a workstation that does not run the dedicated server or API.
+For a separate operator workstation, run `Configure-ProjectB.ps1 -Role Desktop`. It asks only for the API URL, server ID and operator token. Never copy the server token or HMAC signing secret to a workstation that does not run the dedicated server or API.
 
 ## D. HTTPS and network
 

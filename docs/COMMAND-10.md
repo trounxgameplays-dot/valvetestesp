@@ -60,3 +60,21 @@ GitHub Actions:
 The workflow does not sign the setup executable. An Authenticode signing certificate and protected CI signing secret were not provided, so Windows may show an unknown-publisher warning. Obtain and configure a code-signing certificate before public distribution.
 
 See `docs/DEPLOYMENT-CHECKLIST.md` for the operator acceptance, calibration, rollback and live-server checks.
+
+
+## Separate-host configuration modes
+
+The credential helper supports three modes:
+
+- `Combined` (default): one Windows account runs both the API and desktop; configure all four different API secrets.
+- `ApiHost`: run on the Windows account that starts the API; configure the operator, reader, server and HMAC secrets.
+- `Desktop`: run on a separate operator workstation; configure only the operator token, API URL and server ID. This mode does not request or store the server token or HMAC secret.
+
+Examples:
+
+```powershell
+.\Configure-ProjectB.ps1 -Role ApiHost
+.\Configure-ProjectB.ps1 -Role Desktop
+```
+
+The API reads user-scoped environment variables from the account that launches it. When installed as a Windows service running under another account, configure the required variables for that service account instead. User-scoped environment values are not encrypted by this helper; protect the Windows profile and the host with normal Windows account controls.

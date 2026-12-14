@@ -27,10 +27,11 @@ See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 1. Download and run `ProjectB-Setup-0.10.0-rc1.exe`.
 2. Select the components needed on this machine.
-3. Open Start menu → **Configurar credenciais** and set the server ID, API URL and four different secrets (32+ characters each).
-4. Start **Iniciar API do Project B** and leave the console window open.
-5. Confirm `http://127.0.0.1:5098/health` returns `status: ok`.
-6. Open **Project B Observer**.
+3. Open Start menu → **Configurar credenciais (API ou desktop)**. Use `Combined` on one machine, `ApiHost` on the API machine or `Desktop` on a separate operator workstation.
+4. On the API host, set four different secrets (32+ characters each). The desktop-only mode asks for only the operator token.
+5. Start **Iniciar API do Project B** on the API host and leave the console window open.
+6. Confirm `http://127.0.0.1:5098/health` returns `status: ok`.
+7. Open **Project B Observer**.
 7. Put the exact top-down map image in `%LOCALAPPDATA%\ProjectB\maps`.
 8. Install the adapter on the authorized CS2 dedicated server and use matching server token, signing secret and server ID.
 

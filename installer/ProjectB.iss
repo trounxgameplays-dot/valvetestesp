@@ -46,18 +46,16 @@ Source: "{#SourceRoot}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversio
 Source: "{#SourceRoot}\api\*"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: api
 Source: "{#SourceRoot}\cs2-adapter\*"; DestDir: "{app}\cs2-adapter"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: adapter
 Source: "{#SourceRoot}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
-Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
-Source: "{#SourceRoot}\server-config\*"; DestDir: "{app}\server-config"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
+Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: api or desktop or docs
+Source: "{#SourceRoot}\server-config\*"; DestDir: "{app}\server-config"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: adapter or docs
 Source: "{#SourceRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion; Components: docs
 
 [Icons]
 Name: "{group}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Components: desktop
 Name: "{group}\Iniciar API do Project B"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Start-ProjectBApi.ps1"""; WorkingDir: "{app}"; Components: api
-Name: "{group}\Configurar credenciais"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Configure-ProjectB.ps1"""; WorkingDir: "{app}"; Components: docs
+Name: "{group}\Configurar credenciais (API ou desktop)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Configure-ProjectB.ps1"""; WorkingDir: "{app}"; Components: api or desktop
 Name: "{userdesktop}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Tasks: desktopicon; Components: desktop
 
 [Run]
 Filename: "{app}\desktop\ProjectB.Observer.exe"; Description: "Abrir Project B Observer"; WorkingDir: "{app}\desktop"; Flags: postinstall nowait skipifsilent; Components: desktop
 
-[UninstallDelete]
-; User match data and SQLite databases are outside {app} and are intentionally preserved.
