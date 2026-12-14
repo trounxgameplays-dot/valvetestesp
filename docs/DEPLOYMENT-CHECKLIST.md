@@ -5,6 +5,7 @@ Use this checklist on the Windows operator machine and the authorized CS2 dedica
 ## A. Windows release installation
 
 - [ ] Confirm Windows x64.
+- [ ] For the overlay-only use case, keep the default **Somente Overlay CS2 (recomendado)** setup type.
 - [ ] Select and install the **Project B CS2 Overlay** component.
 - [ ] Download the Project B setup executable from the official private GitHub Actions artifact.
 - [ ] Verify the downloaded file came from the Project B repository workflow. The current release candidate is not Authenticode-signed; Windows may display an unknown-publisher warning.

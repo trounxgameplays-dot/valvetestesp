@@ -21,7 +21,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _freshnessTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private string _gsiToken = string.Empty;
     private DateTimeOffset? _lastGsiUpdateUtc;
-    private bool _hasGsiState;
 
     public MainWindow()
     {
@@ -71,11 +70,18 @@ public partial class MainWindow : Window
 
     private async Task<bool> HandleGsiPayloadAsync(string json)
     {
-        if (!_accumulator.TryApply(json, _gsiToken, out var snapshot, out _))
+        if (!_accumulator.TryApply(json, _gsiToken, out var snapshot, out var error))
+        {
+            if (error == "invalid_gsi_token")
+                await Dispatcher.InvokeAsync(() => SetReceiverError("TOKEN GSI INVÁLIDO · REINSTALE A INTEGRAÇÃO"));
             return false;
+        }
 
-        _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
-        await Dispatcher.InvokeAsync(() => ApplySnapshot(snapshot));
+        await Dispatcher.InvokeAsync(() =>
+        {
+            _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
+            ApplySnapshot(snapshot);
+        });
         return true;
     }
 
@@ -90,11 +96,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Window_Closed(object? sender, EventArgs e)
+    private async void Window_Closed(object? sender, EventArgs e)
     {
         _freshnessTimer.Stop();
         if (_receiver is not null)
-            _ = _receiver.DisposeAsync();
+            await _receiver.DisposeAsync();
 
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero)
@@ -108,7 +114,7 @@ public partial class MainWindow : Window
 
     public void SetDisconnected(string message)
     {
-        _hasGsiState = false;
+        _lastGsiUpdateUtc = null;
         StatusText.Text = message;
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
         MapText.Text = "ABRA O CS2 PARA INICIAR A INTEGRAÇÃO";
@@ -128,7 +134,6 @@ public partial class MainWindow : Window
 
     public void ApplySnapshot(GsiHudSnapshot snapshot)
     {
-        _hasGsiState = true;
         StatusText.Text = "GSI CONECTADO";
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(74, 222, 128));
         var map = string.IsNullOrWhiteSpace(snapshot.MapName) ? "MAPA —" : snapshot.MapName.ToUpperInvariant();
@@ -192,8 +197,6 @@ public partial class MainWindow : Window
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
     }
-
-    private void FreshnessTimer_Tick_Reserved() { }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, int vk);

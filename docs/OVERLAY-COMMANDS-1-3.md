@@ -26,9 +26,9 @@
 
 ## First test
 
-1. Install and open Project B Overlay.
-2. Approve the one-time Windows UAC prompt if the game folder is protected.
-3. Start CS2. No separate terminal or API command is required for the overlay.
+1. Install using the default **Somente Overlay CS2 (recomendado)** setup type.
+2. The installer starts Project B Overlay after installation. Approve the one-time Windows UAC prompt if the game folder is protected.
+3. Start or restart CS2 so it loads the newly installed GSI config. No separate terminal or API command is required for the overlay.
 4. The HUD should change from waiting to connected when CS2 posts GSI.
 5. Ctrl+Shift+O hides/shows the HUD; Ctrl+Shift+Q exits.
 

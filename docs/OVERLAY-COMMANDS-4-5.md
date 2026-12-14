@@ -3,9 +3,9 @@
 ## Command 4 — Windows packaging
 
 - Added a self-contained win-x64 publish of `ProjectB.Overlay.exe`.
-- Added the overlay component to the Inno Setup installer and Start menu shortcuts.
+- Added the overlay component to the Inno Setup installer, a desktop shortcut, and Start menu shortcuts. The default setup type is overlay-only.
 - The full release ZIP contains the overlay binary alongside the API, Observer, server adapter, scripts and documentation.
-- The installer launches the overlay after setup when the component is selected.
+- The installer launches only the overlay after setup when the overlay component is selected; it does not launch the older Observer automatically.
 - The overlay runs as the original (non-elevated) Windows user. It requests UAC only when it must copy its unique GSI config into the protected CS2 install folder.
 
 ## Command 5 — first-run acceptance

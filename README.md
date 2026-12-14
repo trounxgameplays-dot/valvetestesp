@@ -7,7 +7,7 @@ Project B is an operator-facing server-observability application. It displays re
 ## Release downloads
 
 The GitHub Actions workflow publishes:
-- `ProjectB-Setup-0.11.0-rc1.exe`: Windows installer with selectable desktop, API, CS2 adapter and documentation components.
+- `ProjectB-Setup-0.11.0-rc1.exe`: Windows installer. Its default setup type installs only the CS2 overlay and tutorial; the full desktop/API/adapter stack is optional.
 - `ProjectB-Release-Candidate-0.11.0-rc1.zip`: installer plus server adapter/configuration and operator documentation.
 
 See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
@@ -24,10 +24,20 @@ See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 - HMAC-SHA256 signed server ingestion with timestamp validation and persistent nonce replay protection.
 - CSV/JSON exports, audit history and bounded retention.
 
-## Install
+## Quick start — overlay only
 
 1. Download and run `ProjectB-Setup-0.11.0-rc1.exe`.
-2. Select the components needed on this machine.
+2. Keep **Somente Overlay CS2 (recomendado)** selected and continue. The installer creates a desktop shortcut and opens the overlay after setup.
+3. Approve the one-time Windows UAC prompt if it appears; it copies only `gamestate_integration_projectb.cfg` into the CS2 config folder.
+4. Start or restart CS2. The GSI file is loaded by the game when it starts.
+5. When the HUD says **GSI CONECTADO**, it is working. Use Ctrl+Shift+O to hide/show and Ctrl+Shift+Q to exit.
+
+CS2 should be in borderless/windowed mode for a desktop topmost overlay. Exclusive fullscreen may cover ordinary Windows overlay windows.
+
+## Full Project B stack
+
+1. Download and run `ProjectB-Setup-0.11.0-rc1.exe`.
+2. Choose **Instalação completa** or **Personalizada** only when you also need the existing Observer, API or dedicated-server adapter.
 3. Open Start menu → **Configurar credenciais (API ou desktop)**. Use `Combined` on one machine, `ApiHost` on the API machine or `Desktop` on a separate operator workstation.
 4. On the API host, set four different secrets (32+ characters each). The desktop-only mode asks for only the operator token.
 5. Start **Iniciar API do Project B** on the API host and leave the console window open.

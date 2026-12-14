@@ -29,15 +29,16 @@ RestartApplications=no
 SetupLogging=yes
 
 [Types]
+Name: "overlayonly"; Description: "Somente Overlay CS2 (recomendado)"
 Name: "full"; Description: "Instalação completa"
 Name: "custom"; Description: "Personalizada"; Flags: iscustom
 
 [Components]
+Name: "overlay"; Description: "Project B CS2 Overlay (HUD transparente)"; Types: overlayonly full custom
+Name: "docs"; Description: "Tutorial e documentação"; Types: overlayonly full custom
 Name: "desktop"; Description: "Project B Observer (desktop)"; Types: full custom
-Name: "overlay"; Description: "Project B CS2 Overlay (HUD transparente)"; Types: full custom
 Name: "api"; Description: "API local de telemetria"; Types: full custom
 Name: "adapter"; Description: "Plugin para servidor CS2 dedicado"; Types: full custom
-Name: "docs"; Description: "Documentação, scripts e configurações de exemplo"; Types: full custom
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"; Flags: unchecked

@@ -42,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Path artifacts/desktop/maps, artifacts/overlay, artifacts/docs, artifacts/scripts, artifacts/server-config, artifacts/release | Out-Null
+          New-Item -ItemType Directory -Force -Path artifacts/desktop/maps, artifacts/overlay, artifacts/docs, artifacts/scripts, artifacts/server-config, artifacts/release | Out-Null
           Copy-Item maps/README.md artifacts/desktop/maps/README.md
           Copy-Item README.md artifacts/README.md
           Copy-Item docs/* artifacts/docs/ -Recurse -Force
