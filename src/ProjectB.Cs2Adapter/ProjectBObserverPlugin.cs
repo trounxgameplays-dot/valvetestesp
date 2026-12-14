@@ -722,13 +722,17 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         {
             // Bind the feed to exactly one human observer. The SteamID comes from GSI
             // provider.steamid and is re-checked on every server capture.
+            if (!ulong.TryParse(
+                    config.BotEspObserverSteamId,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var observerSteamId))
+                return;
+
             var observer = Utilities.GetPlayers().FirstOrDefault(controller =>
                 controller.IsValid &&
                 !controller.IsBot &&
-                string.Equals(
-                    controller.NetworkIDString,
-                    config.BotEspObserverSteamId,
-                    StringComparison.Ordinal));
+                controller.SteamID == observerSteamId);
 
             if (observer is null ||
                 observer.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) ||
