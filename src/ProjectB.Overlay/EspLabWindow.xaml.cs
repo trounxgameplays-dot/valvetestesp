@@ -120,8 +120,7 @@ public partial class EspLabWindow : Window
     {
         ModeText.Text = _espEnabled ? "ESP ATIVO · X-RAY" : "ESP DESATIVADO";
         ModeText.Foreground = _espEnabled ? OrangeBrush : GreenBrush;
-        ModeText.Parent.SetValue(Border.BackgroundProperty,
-            _espEnabled ? MakeBrush(74, 52, 32) : MakeBrush(25, 58, 50));
+        ModeBadge.Background = _espEnabled ? MakeBrush(74, 52, 32) : MakeBrush(25, 58, 50);
         EspToggleButton.Content = _espEnabled ? "DESATIVAR ESP  [F1]" : "ATIVAR ESP  [F1]";
         EspToggleButton.Background = _espEnabled ? MakeBrush(74, 52, 32) : MakeBrush(22, 68, 90);
         EspToggleButton.BorderBrush = _espEnabled ? OrangeBrush : MakeBrush(42, 135, 159);
