@@ -1,12 +1,16 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
+using CounterStrikeSharp.API.Core.Attributes.Registration;
+using CounterStrikeSharp.API.Modules.Admin;
+using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 using ProjectB.Contracts;
@@ -16,23 +20,28 @@ namespace ProjectB.Cs2Adapter;
 [MinimumApiVersion(80)]
 public sealed class ProjectBObserverPlugin : BasePlugin
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true
+    };
 
     private AdapterConfig? _config;
+    private string? _configPath;
     private HttpClient? _httpClient;
     private CancellationTokenSource? _shutdown;
+    private CalibrationSession? _calibrationSession;
     private int _sendInProgress;
     private string? _lastMapWarning;
     private DateTimeOffset _lastNetworkWarning = DateTimeOffset.MinValue;
 
     public override string ModuleName => "Project B Server Telemetry Adapter";
-    public override string ModuleVersion => "1.0.0";
+    public override string ModuleVersion => "1.1.0";
     public override string ModuleAuthor => "Project B";
-    public override string ModuleDescription => "Sends authenticated snapshots from an administrator-operated CS2 server to Project B.";
+    public override string ModuleDescription => "Authenticated server-side CS2 telemetry and administrator-assisted map calibration.";
 
     public override void Load(bool hotReload)
     {
-        var configPath = Path.Combine(
+        _configPath = Path.Combine(
             Server.GameDirectory,
             "addons",
             "counterstrikesharp",
@@ -41,20 +50,22 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
         try
         {
-            if (!File.Exists(configPath))
+            if (!File.Exists(_configPath))
             {
-                Logger.LogError("Project B config not found at {Path}. Copy the example config and set real server values.", configPath);
+                Logger.LogError("Project B config not found at {Path}. Copy the example config and set real server values.", _configPath);
                 return;
             }
 
-            _config = JsonSerializer.Deserialize<AdapterConfig>(File.ReadAllText(configPath), JsonOptions)
+            _config = JsonSerializer.Deserialize<AdapterConfig>(File.ReadAllText(_configPath), JsonOptions)
                 ?? throw new InvalidOperationException("The Project B config file is empty or invalid.");
 
             ValidateConfig(_config);
 
+            AddTimer(1.0f, LogCalibrationSessionStatus, TimerFlags.REPEAT);
+
             if (!_config.AllowLiveMatchTelemetry)
             {
-                Logger.LogWarning("Telemetry export is disabled. Set allowLiveMatchTelemetry=true only on a private server you own or administer.");
+                Logger.LogWarning("Telemetry export is disabled. Map calibration commands remain available to authorized administrators.");
                 return;
             }
 
@@ -63,10 +74,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-ProjectB-ServerId", _config.ServerId);
             _shutdown = new CancellationTokenSource();
 
-            AddTimer(
-                _config.CaptureIntervalMs / 1000.0f,
-                CaptureAndQueue,
-                TimerFlags.REPEAT);
+            AddTimer(_config.CaptureIntervalMs / 1000.0f, CaptureAndQueue, TimerFlags.REPEAT);
 
             Logger.LogInformation(
                 "Project B adapter loaded for server {ServerId}. Match ID: {MatchId}. Capture interval: {Interval} ms.",
@@ -86,11 +94,243 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
     public override void Unload(bool hotReload)
     {
+        _calibrationSession = null;
         _shutdown?.Cancel();
         _httpClient?.Dispose();
         _httpClient = null;
         _shutdown?.Dispose();
         _shutdown = null;
+    }
+
+    [ConsoleCommand("css_projectb_calibrate_start", "Start measured map calibration for the current CS2 map.")]
+    [RequiresPermissions("@projectb/calibrate")]
+    public void StartCalibrationCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (!TryGetCalibrationAdminPawn(player, command, out var pawn))
+            return;
+
+        if (_calibrationSession is not null)
+        {
+            command.ReplyToCommand($"Project B calibration is already active for {_calibrationSession.MapName}. Finish or cancel it first.");
+            return;
+        }
+
+        _calibrationSession = new CalibrationSession(Server.MapName);
+        command.ReplyToCommand(
+            $"Calibration started for {Server.MapName}. Stand on a recognizable map landmark, then run css_projectb_calibrate_mark <mapX> <mapY>.");
+        command.ReplyToCommand("Use normalized map-image coordinates (0..1, origin at upper-left). Capture at least 4 well-spread landmarks.");
+    }
+
+    [ConsoleCommand("css_projectb_calibrate_mark", "Record the current admin position against a known normalized map-image point.")]
+    [RequiresPermissions("@projectb/calibrate")]
+    [CommandHelper(minArgs: 2, usage: "<mapX 0..1> <mapY 0..1>", whoCanExecute: CommandUsage.CLIENT_ONLY)]
+    public void MarkCalibrationPointCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (!TryGetCalibrationAdminPawn(player, command, out var pawn))
+            return;
+
+        var session = _calibrationSession;
+        if (session is null)
+        {
+            command.ReplyToCommand("No calibration is active. Run css_projectb_calibrate_start first.");
+            return;
+        }
+
+        if (!string.Equals(session.MapName, Server.MapName, StringComparison.OrdinalIgnoreCase))
+        {
+            _calibrationSession = null;
+            command.ReplyToCommand("Map changed during calibration. The session was discarded; start again on the current map.");
+            return;
+        }
+
+        if (!double.TryParse(command.GetArg(1), NumberStyles.Float, CultureInfo.InvariantCulture, out var mapX) ||
+            !double.TryParse(command.GetArg(2), NumberStyles.Float, CultureInfo.InvariantCulture, out var mapY) ||
+            !double.IsFinite(mapX) || !double.IsFinite(mapY) ||
+            mapX is < 0 or > 1 || mapY is < 0 or > 1)
+        {
+            command.ReplyToCommand("Coordinates must be decimal values between 0 and 1. Example: css_projectb_calibrate_mark 0.25 0.70");
+            return;
+        }
+
+        var origin = pawn.AbsOrigin;
+        if (origin is null || !float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+        {
+            command.ReplyToCommand("The server did not return a valid player world position; point not recorded.");
+            return;
+        }
+
+        if (session.Points.Any(point =>
+                Math.Abs(point.MapX - mapX) < 1e-5 &&
+                Math.Abs(point.MapY - mapY) < 1e-5))
+        {
+            command.ReplyToCommand("That map-image point is already recorded. Choose a different landmark.");
+            return;
+        }
+
+        if (session.Points.Any(point =>
+                Math.Abs(point.WorldX - origin.X) < 0.5 &&
+                Math.Abs(point.WorldY - origin.Y) < 0.5))
+        {
+            command.ReplyToCommand("This world location is too close to an existing reference. Move to a different landmark.");
+            return;
+        }
+
+        var label = $"P{session.Points.Count + 1:00}";
+        session.Points.Add(new MapCalibrationReferencePoint(
+            origin.X,
+            origin.Y,
+            mapX,
+            mapY,
+            label));
+
+        command.ReplyToCommand(
+            $"Recorded {label}: world=({origin.X:0.00}, {origin.Y:0.00}) map=({mapX:0.000}, {mapY:0.000}). Total: {session.Points.Count}/4 minimum.");
+    }
+
+    [ConsoleCommand("css_projectb_calibrate_status", "Show progress for the current map calibration session.")]
+    [RequiresPermissions("@projectb/calibrate")]
+    public void CalibrationStatusCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player is null)
+        {
+            command.ReplyToCommand("Run this command in-game as an administrator with @projectb/calibrate.");
+            return;
+        }
+
+        if (_calibrationSession is null)
+        {
+            command.ReplyToCommand("No active calibration session.");
+            return;
+        }
+
+        command.ReplyToCommand(
+            $"Calibration: {_calibrationSession.MapName} · {_calibrationSession.Points.Count} reference points · started {_calibrationSession.StartedAtUtc:HH:mm:ss} UTC.");
+    }
+
+    [ConsoleCommand("css_projectb_calibrate_finish", "Fit and persist the current measured map calibration.")]
+    [RequiresPermissions("@projectb/calibrate")]
+    public void FinishCalibrationCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player is null)
+        {
+            command.ReplyToCommand("Run this command in-game as an administrator with @projectb/calibrate.");
+            return;
+        }
+
+        var session = _calibrationSession;
+        if (session is null)
+        {
+            command.ReplyToCommand("No active calibration session.");
+            return;
+        }
+
+        if (!string.Equals(session.MapName, Server.MapName, StringComparison.OrdinalIgnoreCase))
+        {
+            _calibrationSession = null;
+            command.ReplyToCommand("Map changed during calibration. The session was discarded; start again.");
+            return;
+        }
+
+        if (!MapCalibrationFitter.TryFit(session.Points, out var calibration, out var error))
+        {
+            command.ReplyToCommand($"Calibration not saved: {error}");
+            return;
+        }
+
+        if (calibration!.ReferenceRmsError > 0.015 || calibration.ReferenceMaxError > 0.04)
+        {
+            command.ReplyToCommand(
+                $"Calibration rejected: RMS error {calibration.ReferenceRmsError:P2}, max error {calibration.ReferenceMaxError:P2}. Recheck landmark coordinates and record more spread-out points.");
+            return;
+        }
+
+        try
+        {
+            _config!.Maps[session.MapName] = calibration;
+            PersistConfig();
+            _calibrationSession = null;
+
+            command.ReplyToCommand(
+                $"Calibration saved for {session.MapName}: {calibration.ReferencePointCount} points, RMS {calibration.ReferenceRmsError:P2}, max {calibration.ReferenceMaxError:P2}.");
+            command.ReplyToCommand("The server plugin will use this measured transform for the next telemetry snapshot.");
+        }
+        catch (Exception exception)
+        {
+            command.ReplyToCommand($"Could not save calibration to the server config: {exception.Message}");
+            Logger.LogError(exception, "Failed to persist map calibration for {MapName}.", session.MapName);
+        }
+    }
+
+    [ConsoleCommand("css_projectb_calibrate_cancel", "Discard the current unsaved map calibration session.")]
+    [RequiresPermissions("@projectb/calibrate")]
+    public void CancelCalibrationCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player is null)
+        {
+            command.ReplyToCommand("Run this command in-game as an administrator with @projectb/calibrate.");
+            return;
+        }
+
+        _calibrationSession = null;
+        command.ReplyToCommand("Unsaved calibration session discarded. Existing saved map calibration was not changed.");
+    }
+
+    private bool TryGetCalibrationAdminPawn(
+        CCSPlayerController? player,
+        CommandInfo command,
+        out CCSPlayerPawn pawn)
+    {
+        pawn = null!;
+
+        if (player is null || !player.IsValid)
+        {
+            command.ReplyToCommand("Run this command in-game as an administrator with @projectb/calibrate.");
+            return false;
+        }
+
+        if (!player.PlayerPawn.IsValid || player.PlayerPawn.Value is not { IsValid: true } currentPawn)
+        {
+            command.ReplyToCommand("Your server-side player pawn is not available; no calibration point was recorded.");
+            return false;
+        }
+
+        pawn = currentPawn;
+        return true;
+    }
+
+    private void PersistConfig()
+    {
+        if (_config is null || string.IsNullOrWhiteSpace(_configPath))
+            throw new InvalidOperationException("The server-local Project B config path is unavailable.");
+
+        var temporaryPath = _configPath + ".tmp";
+        var json = JsonSerializer.Serialize(_config, JsonOptions);
+        File.WriteAllText(temporaryPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        if (File.Exists(_configPath))
+            File.Replace(temporaryPath, _configPath, null);
+        else
+            File.Move(temporaryPath, _configPath);
+    }
+
+    private void LogCalibrationSessionStatus()
+    {
+        var session = _calibrationSession;
+        if (session is null)
+            return;
+
+        if (!string.Equals(session.MapName, Server.MapName, StringComparison.OrdinalIgnoreCase))
+        {
+            _calibrationSession = null;
+            Logger.LogWarning("Calibration session discarded because the server map changed.");
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow - session.StartedAtUtc > TimeSpan.FromMinutes(30))
+        {
+            _calibrationSession = null;
+            Logger.LogWarning("Calibration session expired after 30 minutes without being saved.");
+        }
     }
 
     private void CaptureAndQueue()
@@ -137,7 +377,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     out var yaw))
                 {
                     WarnNetworkOrCalibration(
-                        "One or more players are outside the configured map bounds. Snapshot skipped; adjust the map calibration using real server coordinates.");
+                        "One or more players are outside the configured map transform. Snapshot skipped; verify measured landmarks and map boundaries.");
                     return;
                 }
 
@@ -254,11 +494,15 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         {
             throw new InvalidOperationException("apiUrl must use HTTPS; HTTP is allowed only for localhost.");
         }
-        if (config.Maps is null || (config.AllowLiveMatchTelemetry &&
-            (config.Maps.Count == 0 || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))))
-        {
-            throw new InvalidOperationException("When live export is enabled, at least one valid real map calibration must be configured.");
-        }
+        if (config.Maps is null || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))
+            throw new InvalidOperationException("Every configured map calibration must be complete and mathematically valid.");
+    }
+
+    private sealed class CalibrationSession(string mapName)
+    {
+        public string MapName { get; } = mapName;
+        public DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
+        public List<MapCalibrationReferencePoint> Points { get; } = new();
     }
 
     private sealed class AdapterConfig
