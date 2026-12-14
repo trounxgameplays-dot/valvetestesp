@@ -25,6 +25,9 @@ The adapter sends these headers: `X-ProjectB-ServerId`, `X-ProjectB-Timestamp`, 
 - Keep telemetry server-to-server; never collect player passwords, session tokens or raw Steam IDs.
 - Set `PROJECTB_SERVER_ID` on the API host and use exactly the same ID in the plugin config and `X-ProjectB-ServerId` header.
 - The API binds to `127.0.0.1:5098` by default.
+- The Bot ESP receiver defaults to `127.0.0.1:5106`. Remote mode is optional and binds only to one selected private/VPN IPv4 address while accepting one exact dedicated-server source IP.
+- Bot ESP remote transport is plain HTTP with a bearer token, not TLS. Use an encrypted VPN tunnel (WireGuard/Tailscale) or an isolated test network; never port-forward TCP 5106 or expose it to the public internet.
+- The server config's `botEspEndpoint` is the overlay computer's private/VPN IP. The dedicated-server IP in the overlay settings is the allowlisted source address.
 - Remote API and SignalR connections must use HTTPS. Prefer a private VPN and restrict the TLS endpoint to the dedicated server and operator host.
 - The desktop uses `PROJECTB_API_TOKEN`; a read-only integration may use `PROJECTB_READER_TOKEN`.
 - The dedicated server uses `serverToken` and `signingSecret` in its local config. Do not put the operator or reader token on the game server.
