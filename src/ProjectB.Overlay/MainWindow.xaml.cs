@@ -1,0 +1,149 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using ProjectB.Contracts;
+
+namespace ProjectB.Overlay;
+
+public partial class MainWindow : Window
+{
+    private const int HotkeyToggle = 1;
+    private const int HotkeyQuit = 2;
+    private const int WmHotkey = 0x0312;
+    private const uint ModControl = 0x0002;
+    private const uint ModShift = 0x0004;
+    private const int VkO = 0x4F;
+    private const int VkQ = 0x51;
+    private HwndSource? _source;
+    private bool _hasGsiState;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SetDisconnected("AGUARDANDO GSI");
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        Left = Math.Max(0, SystemParameters.PrimaryScreenWidth - Width - 28);
+        Top = 74;
+        var handle = new WindowInteropHelper(this).Handle;
+        _source = HwndSource.FromHwnd(handle);
+        _source?.AddHook(WindowProc);
+        RegisterHotKey(handle, HotkeyToggle, ModControl | ModShift, VkO);
+        RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
+        ApplyClickThroughStyle(handle);
+    }
+
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != IntPtr.Zero)
+        {
+            UnregisterHotKey(handle, HotkeyToggle);
+            UnregisterHotKey(handle, HotkeyQuit);
+        }
+        _source?.RemoveHook(WindowProc);
+        _source = null;
+    }
+
+    public void SetDisconnected(string message)
+    {
+        _hasGsiState = false;
+        StatusText.Text = message;
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+        MapText.Text = "ABRA O CS2 PARA INICIAR A INTEGRAÇÃO";
+        PlayerText.Text = "—";
+        RoundText.Text = "ROUND —";
+        ScoreText.Text = "CT —  :  — T";
+        HealthText.Text = "—";
+        ArmorText.Text = "—";
+        HealthBar.Value = 0;
+        ArmorBar.Value = 0;
+        MoneyText.Text = "$ —";
+        KdaText.Text = "— / — / —";
+        MvpText.Text = "MVP —  ·  SCORE —";
+        WeaponText.Text = "—";
+        AmmoText.Text = "— / —";
+    }
+
+    public void ApplySnapshot(GsiHudSnapshot snapshot)
+    {
+        _hasGsiState = true;
+        StatusText.Text = "GSI CONECTADO";
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+        var map = string.IsNullOrWhiteSpace(snapshot.MapName) ? "MAPA —" : snapshot.MapName.ToUpperInvariant();
+        var phase = snapshot.MapPhase ?? snapshot.RoundPhase ?? "—";
+        MapText.Text = $"{map}   ·   {phase.ToUpperInvariant()}";
+        PlayerText.Text = snapshot.PlayerName ?? "JOGADOR LOCAL";
+        RoundText.Text = snapshot.RoundNumber.HasValue ? $"ROUND {snapshot.RoundNumber.Value}" : $"ROUND {snapshot.RoundPhase?.ToUpperInvariant() ?? "—"}";
+        ScoreText.Text = $"CT {snapshot.CtScore?.ToString() ?? "—"}  :  {snapshot.TScore?.ToString() ?? "—"} T";
+
+        var health = Math.Clamp(snapshot.Health.GetValueOrDefault(), 0, 100);
+        var armor = Math.Clamp(snapshot.Armor.GetValueOrDefault(), 0, 100);
+        HealthText.Text = snapshot.Health?.ToString() ?? "—";
+        ArmorText.Text = snapshot.Armor?.ToString() ?? "—";
+        HealthBar.Value = health;
+        ArmorBar.Value = armor;
+        HealthBar.Foreground = health <= 30
+            ? new SolidColorBrush(Color.FromRgb(248, 113, 113))
+            : new SolidColorBrush(Color.FromRgb(34, 197, 94));
+        MoneyText.Text = snapshot.Money.HasValue ? $"$ {snapshot.Money.Value:N0}" : "$ —";
+        KdaText.Text = $"{snapshot.Kills?.ToString() ?? "—"} / {snapshot.Assists?.ToString() ?? "—"} / {snapshot.Deaths?.ToString() ?? "—"}";
+        MvpText.Text = $"MVP {snapshot.Mvps?.ToString() ?? "—"}  ·  SCORE {snapshot.Score?.ToString() ?? "—"}";
+        WeaponText.Text = snapshot.ActiveWeapon?.Replace("weapon_", "", StringComparison.OrdinalIgnoreCase).ToUpperInvariant() ?? "—";
+        AmmoText.Text = snapshot.AmmoClip.HasValue
+            ? $"{snapshot.AmmoClip.Value} / {snapshot.AmmoReserve?.ToString() ?? "—"}"
+            : "— / —";
+    }
+
+    public void SetReceiverError(string message)
+    {
+        StatusText.Text = "ERRO NO RECEPTOR";
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(248, 113, 113));
+        MapText.Text = message;
+    }
+
+    private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmHotkey)
+        {
+            var id = wParam.ToInt32();
+            if (id == HotkeyToggle)
+            {
+                if (IsVisible) Hide();
+                else Show();
+                handled = true;
+            }
+            else if (id == HotkeyQuit)
+            {
+                Application.Current.Shutdown();
+                handled = true;
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    private static void ApplyClickThroughStyle(IntPtr hwnd)
+    {
+        const int GwlExStyle = -20;
+        const long WsExLayered = 0x00080000L;
+        const long WsExTransparent = 0x00000020L;
+        const long WsExToolWindow = 0x00000080L;
+        var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, int vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+}

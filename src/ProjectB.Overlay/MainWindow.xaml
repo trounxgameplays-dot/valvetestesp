@@ -1,0 +1,119 @@
+<Window x:Class="ProjectB.Overlay.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Project B Overlay"
+        Width="540" Height="190"
+        WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        WindowStartupLocation="Manual"
+        Loaded="Window_Loaded" Closed="Window_Closed">
+    <Border Background="{StaticResource HudPanel}"
+            BorderBrush="{StaticResource HudBorder}"
+            BorderThickness="1" CornerRadius="15" Padding="15">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="30"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="20"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="25" Height="25" CornerRadius="7" Background="#FF2563EB" VerticalAlignment="Center">
+                    <TextBlock Text="B" FontSize="16" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="PROJECT B  /  CS2 HUD" FontSize="11" FontWeight="Bold"
+                               Foreground="{StaticResource HudText}"/>
+                    <TextBlock x:Name="MapText" Text="AGUARDANDO COUNTER-STRIKE 2"
+                               FontSize="9" FontWeight="SemiBold"
+                               Foreground="{StaticResource HudMuted}" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Border Grid.Column="2" Background="#FF1E293B" CornerRadius="6" Padding="8,5" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#FFF59E0B" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="StatusText" Text="AGUARDANDO GSI" FontSize="9"
+                                   FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="1.35*"/>
+                    <ColumnDefinition Width="1.1*"/>
+                    <ColumnDefinition Width="1.45*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <TextBlock Text="JOGADOR LOCAL" FontSize="8" FontWeight="Bold"
+                               Foreground="{StaticResource HudMuted}"/>
+                    <TextBlock x:Name="PlayerText" Text="—" FontSize="14" FontWeight="Bold"
+                               Foreground="{StaticResource HudText}" Margin="0,4,0,7"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="RoundText" Text="ROUND —" FontSize="10"
+                               Foreground="{StaticResource HudBlue}" FontWeight="Bold"/>
+                    <TextBlock x:Name="ScoreText" Text="CT 0  :  0 T" FontSize="10"
+                               Foreground="{StaticResource HudMuted}" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                    <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="HP" FontSize="9" FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
+                        <TextBlock x:Name="HealthText" Grid.Column="2" Text="—" FontSize="12"
+                                   FontWeight="Bold" Foreground="{StaticResource HudGreen}"/>
+                    </Grid>
+                    <ProgressBar x:Name="HealthBar" Height="8" Minimum="0" Maximum="100" Value="0"
+                                 Foreground="#FF22C55E" Background="#FF263445" BorderThickness="0"/>
+                    <Grid Margin="0,12,0,5">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="ARM" FontSize="9" FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
+                        <TextBlock x:Name="ArmorText" Grid.Column="2" Text="—" FontSize="12"
+                                   FontWeight="Bold" Foreground="{StaticResource HudBlue}"/>
+                    </Grid>
+                    <ProgressBar x:Name="ArmorBar" Height="8" Minimum="0" Maximum="100" Value="0"
+                                 Foreground="#FF3B82F6" Background="#FF263445" BorderThickness="0"/>
+                    <TextBlock x:Name="MoneyText" Text="$ —" FontSize="10" FontWeight="Bold"
+                               Foreground="{StaticResource HudAmber}" Margin="0,9,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                    <TextBlock Text="PARTIDA" FontSize="8" FontWeight="Bold"
+                               Foreground="{StaticResource HudMuted}"/>
+                    <TextBlock x:Name="KdaText" Text="— / — / —" FontSize="16"
+                               FontWeight="Bold" Foreground="{StaticResource HudText}" Margin="0,5,0,0"/>
+                    <TextBlock Text="K  /  A  /  D" FontSize="8" Foreground="{StaticResource HudMuted}"/>
+                    <TextBlock x:Name="MvpText" Text="MVP —  ·  SCORE —" FontSize="9"
+                               Foreground="{StaticResource HudMuted}" Margin="0,8,0,0"/>
+                </StackPanel>
+
+                <Border Grid.Column="3" Background="#FF172435" CornerRadius="9" Padding="11,9">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="ARMA ATIVA" FontSize="8" FontWeight="Bold"
+                                   Foreground="{StaticResource HudMuted}"/>
+                        <TextBlock x:Name="WeaponText" Text="—" FontSize="14" FontWeight="Bold"
+                                   Foreground="{StaticResource HudText}" Margin="0,5,0,2"/>
+                        <TextBlock x:Name="AmmoText" Text="— / —" FontSize="17" FontWeight="Bold"
+                                   Foreground="{StaticResource HudAmber}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="2" Margin="0,8,0,0">
+                <TextBlock Text="GSI LOCAL  ·  SOMENTE DADOS DISPONIBILIZADOS PELO JOGO"
+                           FontSize="8" Foreground="#FF64748B" VerticalAlignment="Center"/>
+                <TextBlock x:Name="HotkeyText" Grid.Column="1"
+                           Text="CTRL+SHIFT+O ocultar/mostrar  ·  CTRL+SHIFT+Q sair"
+                           FontSize="8" Foreground="#FF64748B" HorizontalAlignment="Right"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

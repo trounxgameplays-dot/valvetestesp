@@ -1,0 +1,14 @@
+<Application x:Class="ProjectB.Overlay.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="HudPanel" Color="#EE101827"/>
+        <SolidColorBrush x:Key="HudBorder" Color="#FF27374B"/>
+        <SolidColorBrush x:Key="HudText" Color="#FFF1F5F9"/>
+        <SolidColorBrush x:Key="HudMuted" Color="#FF94A3B8"/>
+        <SolidColorBrush x:Key="HudBlue" Color="#FF60A5FA"/>
+        <SolidColorBrush x:Key="HudGreen" Color="#FF4ADE80"/>
+        <SolidColorBrush x:Key="HudAmber" Color="#FFFBBF24"/>
+    </Application.Resources>
+</Application>
