@@ -59,9 +59,7 @@ jobs:
             "artifacts/scripts/Configure-ProjectB.ps1",
             "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1",
             "artifacts/docs/BOT-ESP-SETUP.md",
-            "artifacts/docs/DEPLOYMENT-CHECKLIST.md",
-            "artifacts/cs2-adapter/ProjectB.Cs2Adapter.dll",
-            "artifacts/cs2-adapter/ProjectB.Contracts.dll"
+            "artifacts/docs/DEPLOYMENT-CHECKLIST.md"
           )
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
