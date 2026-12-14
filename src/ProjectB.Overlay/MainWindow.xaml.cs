@@ -9,15 +9,23 @@ namespace ProjectB.Overlay;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyToggle = 1, HotkeyQuit = 2, HotkeyEspLab = 3, WmHotkey = 0x0312;
+    private const int HotkeyToggle = 1, HotkeyQuit = 2, HotkeyBotEsp = 3, WmHotkey = 0x0312;
     private const uint ModControl = 0x0002, ModShift = 0x0004;
     private const int VkO = 0x4F, VkQ = 0x51, VkE = 0x45;
     private HwndSource? _source;
-    private EspLabWindow? _espLabWindow;
+    private BotEspOverlayWindow? _botEspOverlay;
+    private BotEspHttpReceiver? _botEspReceiver;
     private GsiHttpReceiver? _receiver;
     private readonly GsiStateAccumulator _accumulator = new();
     private readonly DispatcherTimer _freshnessTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private string _gsiToken = string.Empty;
+    private string _botEspToken = string.Empty;
+    private string? _observerSteamId;
+    private string? _observerDisplayName;
+    private BotEspSnapshot? _latestBotEspSnapshot;
+    private bool _botEspSnippetWritten;
+    private static readonly System.Text.Json.JsonSerializerOptions BotEspJsonOptions =
+        new(System.Text.Json.JsonSerializerDefaults.Web);
     private DateTimeOffset? _lastGsiUpdateUtc;
 
     public MainWindow()
@@ -45,8 +53,8 @@ public partial class MainWindow : Window
             App.Log($"Toggle hotkey registered={toggleOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
             var quitOk = RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
             App.Log($"Quit hotkey registered={quitOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
-            var espOk = RegisterHotKey(handle, HotkeyEspLab, ModControl | ModShift, VkE);
-            App.Log($"ESP Lab hotkey registered={espOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+            var espOk = RegisterHotKey(handle, HotkeyBotEsp, ModControl | ModShift, VkE);
+            App.Log($"Bot ESP hotkey registered={espOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
 
             try
             {
@@ -56,6 +64,19 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 App.Log($"Click-through style skipped; HUD remains visible: {ex}");
+            }
+
+            _botEspToken = BotEspIntegrationInstaller.GetToken();
+            try
+            {
+                _botEspReceiver = new BotEspHttpReceiver();
+                await _botEspReceiver.StartAsync(_botEspToken, HandleBotEspPayloadAsync);
+                App.Log($"Bot-only ESP receiver listening on 127.0.0.1:{BotEspHttpReceiver.DefaultPort}/bot-esp.");
+            }
+            catch (Exception botEspException)
+            {
+                App.Log($"Bot ESP receiver could not start; normal GSI HUD remains available: {botEspException}");
+                EspBotButton.IsEnabled = false;
             }
 
             _gsiToken = GsiIntegrationInstaller.GetOrCreateToken();
@@ -105,6 +126,7 @@ public partial class MainWindow : Window
             {
                 _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
                 ApplySnapshot(snapshot);
+                UpdateBotEspObserverBinding(snapshot);
             });
             return true;
         }
@@ -121,6 +143,12 @@ public partial class MainWindow : Window
             DateTimeOffset.UtcNow - _lastGsiUpdateUtc.Value > TimeSpan.FromSeconds(18))
         {
             _lastGsiUpdateUtc = null;
+            _observerSteamId = null;
+            _observerDisplayName = null;
+            _latestBotEspSnapshot = null;
+            EspBotButton.IsEnabled = false;
+            _botEspOverlay?.Close();
+            _botEspOverlay = null;
             SetDisconnected("CS2 DESCONECTADO");
         }
     }
@@ -129,10 +157,15 @@ public partial class MainWindow : Window
     {
         App.Log("MainWindow closed.");
         _freshnessTimer.Stop();
-        if (_espLabWindow is not null)
+        if (_botEspOverlay is not null)
         {
-            _espLabWindow.Close();
-            _espLabWindow = null;
+            _botEspOverlay.Close();
+            _botEspOverlay = null;
+        }
+        if (_botEspReceiver is not null)
+        {
+            try { await _botEspReceiver.DisposeAsync(); }
+            catch (Exception ex) { App.Log($"Bot ESP receiver shutdown error: {ex}"); }
         }
         if (_receiver is not null)
         {
@@ -144,7 +177,7 @@ public partial class MainWindow : Window
         {
             UnregisterHotKey(handle, HotkeyToggle);
             UnregisterHotKey(handle, HotkeyQuit);
-            UnregisterHotKey(handle, HotkeyEspLab);
+            UnregisterHotKey(handle, HotkeyBotEsp);
         }
         _source?.RemoveHook(WindowProc);
         _source = null;
@@ -153,6 +186,7 @@ public partial class MainWindow : Window
     public void SetDisconnected(string message)
     {
         _lastGsiUpdateUtc = null;
+        EspBotButton.IsEnabled = false;
         StatusText.Text = message;
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
         MapText.Text = "ABRA O CS2 PARA INICIAR A INTEGRAÇÃO";
@@ -217,9 +251,9 @@ public partial class MainWindow : Window
                 else Show();
                 handled = true;
             }
-            else if (id == HotkeyEspLab)
+            else if (id == HotkeyBotEsp)
             {
-                ToggleEspLabWindow();
+                ToggleBotEspOverlay();
                 handled = true;
             }
             else if (id == HotkeyQuit)
@@ -231,35 +265,110 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private void ToggleEspLabWindow()
+    private void UpdateBotEspObserverBinding(GsiHudSnapshot snapshot)
+    {
+        if (string.IsNullOrWhiteSpace(snapshot.ProviderSteamId))
+            return;
+
+        _observerSteamId = snapshot.ProviderSteamId;
+        _observerDisplayName = snapshot.PlayerName;
+        EspBotButton.IsEnabled = _botEspReceiver is not null;
+
+        if (_botEspReceiver is null || _botEspSnippetWritten)
+            return;
+
+        try
+        {
+            var path = BotEspIntegrationInstaller.WriteServerConfigSnippet(
+                _observerSteamId,
+                _botEspToken);
+            _botEspSnippetWritten = true;
+            App.Log($"Bot-only server config snippet created at {path}; secret value was not logged.");
+        }
+        catch (Exception exception)
+        {
+            App.Log($"Could not create Bot ESP server config snippet: {exception}");
+            EspBotButton.IsEnabled = false;
+        }
+    }
+
+    private async Task<bool> HandleBotEspPayloadAsync(string json)
     {
         try
         {
-            if (_espLabWindow is null)
+            var snapshot = System.Text.Json.JsonSerializer.Deserialize<BotEspSnapshot>(
+                json, BotEspJsonOptions);
+            var errors = BotEspSnapshotValidator.Validate(snapshot);
+            if (errors.Count > 0 || snapshot is null)
             {
-                _espLabWindow = new EspLabWindow();
-                _espLabWindow.Closed += (_, _) => _espLabWindow = null;
-                _espLabWindow.Show();
-                App.Log("ESP Lab window opened.");
+                App.Log($"Bot ESP payload rejected by contract validator: {string.Join("; ", errors)}");
+                return false;
+            }
+
+            // The feed must be bound to the same SteamID and nickname currently
+            // identified by the local GSI provider. Only enemyBots crosses this path.
+            if (string.IsNullOrWhiteSpace(_observerSteamId) ||
+                !string.Equals(snapshot.ObserverSteamId, _observerSteamId, StringComparison.Ordinal) ||
+                !string.Equals(snapshot.ObserverDisplayName, _observerDisplayName, StringComparison.OrdinalIgnoreCase))
+            {
+                App.Log("Bot ESP feed rejected because observer identity does not match current local GSI identity.");
+                return false;
+            }
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _latestBotEspSnapshot = snapshot;
+                _botEspOverlay?.SetSnapshot(snapshot);
+            });
+            return true;
+        }
+        catch (Exception exception)
+        {
+            App.Log($"Bot ESP payload handler failed: {exception}");
+            return false;
+        }
+    }
+
+    private void EspBotButton_Click(object sender, RoutedEventArgs e) => ToggleBotEspOverlay();
+
+    private void ToggleBotEspOverlay()
+    {
+        try
+        {
+            if (_observerSteamId is null || _botEspReceiver is null)
+            {
+                SetReceiverError("ESP BOT AGUARDANDO IDENTIDADE GSI");
                 return;
             }
 
-            if (_espLabWindow.IsVisible)
+            if (_botEspOverlay is null)
             {
-                _espLabWindow.Hide();
-                App.Log("ESP Lab window hidden.");
+                _botEspOverlay = new BotEspOverlayWindow();
+                _botEspOverlay.Closed += (_, _) => _botEspOverlay = null;
+                if (_latestBotEspSnapshot is not null)
+                    _botEspOverlay.SetSnapshot(_latestBotEspSnapshot);
+                _botEspOverlay.Show();
+                App.Log("Live bot-only ESP overlay opened.");
+                return;
+            }
+
+            if (_botEspOverlay.IsVisible)
+            {
+                _botEspOverlay.Hide();
+                App.Log("Live bot-only ESP overlay hidden.");
             }
             else
             {
-                _espLabWindow.Show();
-                _espLabWindow.Activate();
-                App.Log("ESP Lab window shown.");
+                _botEspOverlay.Show();
+                if (_latestBotEspSnapshot is not null)
+                    _botEspOverlay.SetSnapshot(_latestBotEspSnapshot);
+                App.Log("Live bot-only ESP overlay shown.");
             }
         }
         catch (Exception exception)
         {
-            App.Log($"ESP Lab window failed: {exception}");
-            SetReceiverError($"FALHA AO ABRIR ESP LAB: {exception.Message}");
+            App.Log($"Bot ESP overlay failed: {exception}");
+            SetReceiverError($"FALHA AO ABRIR ESP BOT: {exception.Message}");
         }
     }
 
