@@ -187,11 +187,8 @@ public partial class MainWindow : Window
 
     private void ClearSnapshot()
     {
-        if (_lastSnapshot is null) return;
-
         _lastSnapshot = null;
         _selectedPlayerId = null;
-        _currentPlayersClear();
         _players.Clear();
         _playersView?.Refresh();
         EmptyState.Visibility = Visibility.Visible;
@@ -206,8 +203,6 @@ public partial class MainWindow : Window
         DrawPlayers();
     }
 
-    // The map only renders rows received from the validated server snapshot.
-    private void _currentPlayersClear() { }
 
     private bool FilterPlayer(object item)
     {
