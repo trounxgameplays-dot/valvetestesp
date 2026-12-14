@@ -496,6 +496,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         }
         if (config.Maps is null || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))
             throw new InvalidOperationException("Every configured map calibration must be complete and mathematically valid.");
+        if (config.AllowLiveMatchTelemetry && config.Maps.Count == 0)
+            throw new InvalidOperationException("Live telemetry cannot be enabled until at least one measured map calibration has been saved.");
     }
 
     private sealed class CalibrationSession(string mapName)
