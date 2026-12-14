@@ -19,7 +19,7 @@ app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api"))
     {
-        var header = context.Request.Headers.Authorization.ToString();
+        var header = context.Request.Headers["Authorization"].ToString();
         var supplied = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : string.Empty;
         var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
         var valid = suppliedBytes.Length == expectedToken.Length && CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedToken);
@@ -42,7 +42,8 @@ app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
 app.MapPost("/api/v1/snapshot", (MatchSnapshot snapshot, SnapshotStore store) =>
 {
     var errors = SnapshotValidator.Validate(snapshot);
-    if (errors.Count > 0) return Results.ValidationProblem(errors.GroupBy(e => "snapshot").ToDictionary(g => g.Key, g => g.ToArray()));
+    if (errors.Count > 0)
+        return Results.ValidationProblem(errors.GroupBy(e => "snapshot").ToDictionary(g => g.Key, g => g.ToArray()));
     if (!store.TryPublish(snapshot, out var conflict)) return Results.Conflict(new { error = conflict });
     return Results.Accepted("/api/v1/snapshot", new { accepted = true, snapshot.MatchId, snapshot.Tick, players = snapshot.Players.Count });
 });
