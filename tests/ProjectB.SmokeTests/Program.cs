@@ -71,4 +71,16 @@ var invalidFields = new MatchSnapshot
 Assert(SnapshotValidator.Validate(invalidFields).Count >= 3,
     "Unsupported team, yaw and health values must be rejected.");
 
+var nullEntry = new MatchSnapshot
+{
+    ServerId = "s",
+    MatchId = "m",
+    MapName = "map",
+    Tick = 4,
+    CapturedAtUtc = DateTimeOffset.UtcNow,
+    Players = new PlayerSnapshot[] { null! }
+};
+Assert(SnapshotValidator.Validate(nullEntry).Any(e => e.Contains("null entries", StringComparison.Ordinal)),
+    "Null player entries must be rejected without throwing.");
+
 Console.WriteLine("Project B contract smoke tests passed.");
