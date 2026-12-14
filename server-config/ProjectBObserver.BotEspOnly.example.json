@@ -1,0 +1,15 @@
+{
+  "apiUrl": "",
+  "serverToken": "",
+  "signingSecret": "",
+  "serverId": "projectb-bot-lab",
+  "matchId": "bot-lab-session",
+  "captureIntervalMs": 500,
+  "allowLiveMatchTelemetry": false,
+  "enableBotEsp": true,
+  "botEspObserverSteamId": "PREENCHER_COM_STEAMID_DO_GSI",
+  "botEspEndpoint": "http://127.0.0.1:5106/",
+  "botEspToken": "COPIAR_DO_BOT-ESP-SERVER-CONFIG.JSON",
+  "botEspCaptureIntervalMs": 100,
+  "maps": {}
+}
