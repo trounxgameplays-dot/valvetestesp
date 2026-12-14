@@ -60,7 +60,9 @@ jobs:
             "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1",
             "artifacts/scripts/Install-ProjectB-BotEsp.ps1",
             "artifacts/docs/BOT-ESP-SETUP.md",
-            "artifacts/docs/DEPLOYMENT-CHECKLIST.md"
+            "artifacts/docs/DEPLOYMENT-CHECKLIST.md",
+            "artifacts/docs/WSV-INPUT-AUDIT.md",
+            "artifacts/docs/WSV-COMMANDS-1-20.md"
           )
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
@@ -84,6 +86,8 @@ jobs:
           Copy-Item "artifacts/docs/OVERLAY-COMMANDS-4-5.md" artifacts/package/
           Copy-Item "artifacts/docs/OVERLAY-ROADMAP.md" artifacts/package/
           Copy-Item "artifacts/docs/BOT-ESP-SETUP.md" artifacts/package/
+          Copy-Item "artifacts/docs/WSV-INPUT-AUDIT.md" artifacts/package/
+          Copy-Item "artifacts/docs/WSV-COMMANDS-1-20.md" artifacts/package/
           Copy-Item "artifacts/README.md" artifacts/package/README.md
 
           New-Item -ItemType Directory -Force -Path artifacts/package/server-plugin, artifacts/package/server-config, artifacts/package/scripts | Out-Null
