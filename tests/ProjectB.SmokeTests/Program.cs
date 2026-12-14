@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ProjectB.Contracts;
+using ProjectB.Telemetry.Api;
 
 static void Assert(bool condition, string message)
 {
@@ -353,3 +354,146 @@ Assert(rules.Count == 3 && rules.All(rule =>
     "Every detection rule must expose its trigger, threshold and limitations.");
 
 Console.WriteLine("Project B snapshot, event, detection, review and map-calibration smoke tests passed.");
+
+
+// SQLite persistence, idempotency, review durability, audit and retention integration checks.
+var persistenceDirectory = Path.Combine(
+    Path.GetTempPath(),
+    "ProjectB-SmokeTests",
+    Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(persistenceDirectory);
+var databasePath = Path.Combine(persistenceDirectory, "projectb-test.sqlite3");
+var testRetention = new TelemetryRetentionOptions
+{
+    SnapshotRetentionDays = 30,
+    EventRetentionDays = 1,
+    DetectionRetentionDays = 30,
+    AuditRetentionDays = 30,
+    MaximumSnapshots = 1000,
+    MaximumEvents = 1000,
+    MaximumDetections = 1000,
+    MaximumAuditEntries = 1000,
+    CleanupIntervalMinutes = 60
+};
+
+var persistentDatabase = new SqliteTelemetryDatabase(databasePath, testRetention);
+var persistentSnapshots = new SnapshotStore(persistentDatabase, "private-test-server");
+Assert(persistentSnapshots.TryPublish(valid, out var snapshotConflict) && snapshotConflict is null,
+    "A valid snapshot should be committed to SQLite.");
+Assert(persistentSnapshots.GetCurrent()?.Tick == valid.Tick,
+    "The current server snapshot should be readable from SQLite.");
+
+var persistentEvents = new EventStore(persistentDatabase);
+Assert(persistentEvents.Append(new[] { validEvent }).Count == 1,
+    "A new match event should be stored durably.");
+Assert(persistentEvents.Append(new[] { validEvent }).Count == 0,
+    "A duplicate server/event ID must be ignored by the SQLite unique key.");
+Assert(persistentEvents.GetRecent("private-test-server", "match-0001", 20)
+        .Any(item => item.EventId == validEvent.EventId),
+    "The durable event should be returned by the match history query.");
+
+var warmupEngine = new DetectionEngine(detectionOptions);
+var persistedForWarmup = persistentEvents.Append(detectionEvents);
+Assert(persistedForWarmup.Count == detectionEvents.Length,
+    "New detection source events should be committed before rule evaluation.");
+var persistedSignals = warmupEngine.Evaluate(
+    persistentEvents.GetDetectionWarmupEvents("private-test-server"));
+Assert(persistedSignals.Any(signal => signal.RuleId == "rapid_kill_cluster"),
+    "Detection state should be reconstructable from persisted match events.");
+var persistentDetections = new DetectionStore(persistentDatabase);
+var insertedSignals = persistentDetections.AddRange(persistedSignals);
+Assert(insertedSignals.Any(signal => signal.RuleId == "rapid_kill_cluster"),
+    "Generated detection signals should be stored in SQLite.");
+var signalToReview = insertedSignals.Single(signal => signal.RuleId == "rapid_kill_cluster");
+Assert(persistentDetections.TryReview(
+        "private-test-server",
+        signalToReview.SignalId,
+        new DetectionReviewUpdate
+        {
+            Status = DetectionReviewStatuses.FalsePositive,
+            Note = "Revisão de persistência do teste"
+        },
+        out var reviewedSignal) &&
+       reviewedSignal?.ReviewStatus == DetectionReviewStatuses.FalsePositive,
+    "An operator review should update the persisted signal and produce an audit entry.");
+
+var expiredEvent = new MatchEvent
+{
+    EventId = "expired-event-001",
+    Sequence = 999,
+    ServerId = "private-test-server",
+    MatchId = "match-expired",
+    MapName = "de_example",
+    Type = MatchEventTypes.RoundStarted,
+    Tick = 999999,
+    OccurredAtUtc = DateTimeOffset.UtcNow.AddDays(-5),
+    RoundNumber = 1,
+    Description = "Evento antigo para validar a retenção"
+};
+Assert(persistentEvents.Append(new[] { expiredEvent }).Count == 1,
+    "An old event should be inserted before the retention test.");
+var cleanup = persistentDatabase.ApplyRetention();
+Assert(cleanup.EventsDeleted >= 1,
+    "Retention must remove source events older than the configured event retention window.");
+Assert(!persistentEvents.GetRecent("private-test-server", "match-expired", 20)
+        .Any(item => item.EventId == expiredEvent.EventId),
+    "An expired event must no longer appear in match history.");
+
+var persistentStats = persistentDatabase.GetStatistics("private-test-server");
+Assert(persistentStats.SnapshotCount == 1 &&
+       persistentStats.EventCount >= 4 &&
+       persistentStats.DetectionCount >= 1 &&
+       persistentStats.AuditCount >= 4,
+    "Storage statistics should count persisted snapshots, events, detections and audit records.");
+
+var reopenedDatabase = new SqliteTelemetryDatabase(databasePath, testRetention);
+var reopenedSnapshots = new SnapshotStore(reopenedDatabase, "private-test-server");
+var reopenedEvents = new EventStore(reopenedDatabase);
+var reopenedDetections = new DetectionStore(reopenedDatabase);
+Assert(reopenedSnapshots.GetCurrent()?.MatchId == valid.MatchId,
+    "The latest snapshot must survive disposal and reopening of the database service.");
+
+var staleSnapshot = new MatchSnapshot
+{
+    ServerId = valid.ServerId,
+    MatchId = valid.MatchId,
+    MapName = valid.MapName,
+    Tick = valid.Tick - 1,
+    CapturedAtUtc = DateTimeOffset.UtcNow,
+    Players = valid.Players
+};
+Assert(!reopenedSnapshots.TryPublish(staleSnapshot, out var staleConflict) &&
+       !string.IsNullOrWhiteSpace(staleConflict),
+    "Persisted tick ordering must reject an older snapshot after the API service is reopened.");
+Assert(reopenedEvents.GetRecent("private-test-server", "match-0001", 20)
+        .Any(item => item.EventId == validEvent.EventId),
+    "Match events must survive API process restarts.");
+var reopenedSignal = reopenedDetections.GetRecent("private-test-server", "match-detection", 20)
+    .Single(signal => signal.SignalId == signalToReview.SignalId);
+Assert(reopenedSignal.ReviewStatus == DetectionReviewStatuses.FalsePositive &&
+       reopenedSignal.ReviewNote == "Revisão de persistência do teste",
+    "Operator review status and notes must survive API process restarts.");
+
+var restartedDetectionEngine = new DetectionEngine(detectionOptions);
+var regeneratedAfterRestart = restartedDetectionEngine.Evaluate(
+    reopenedEvents.GetDetectionWarmupEvents("private-test-server"));
+Assert(regeneratedAfterRestart.Any(signal => signal.SignalId == signalToReview.SignalId),
+    "The detection engine must reconstruct its analysis window from the durable event history after restart.");
+Assert(reopenedDetections.AddRange(regeneratedAfterRestart).Count == 0 &&
+       reopenedDetections.GetRecent("private-test-server", "match-detection", 20)
+           .Single(signal => signal.SignalId == signalToReview.SignalId).ReviewStatus ==
+       DetectionReviewStatuses.FalsePositive,
+    "Reprocessing the warm-up history must not duplicate signals or overwrite their saved review state.");
+Assert(reopenedDatabase.GetAuditLog("private-test-server", null, null, null, 100)
+        .Any(entry => entry.Action == "detection_review_updated"),
+    "Audit history must retain the review action across database reopen.");
+Assert(reopenedDatabase.GetEvents("private-test-server", "match-0001", null, null, 50000).Count >= 4,
+    "The JSON/CSV export query must expose persisted events.");
+var csvExport = TelemetryExportFormatter.ToCsv(
+    "events",
+    reopenedEvents.GetForExport("private-test-server", "match-0001", null, null, 50000));
+Assert(csvExport.Contains("eventId", StringComparison.Ordinal) &&
+       csvExport.Contains("event-0001", StringComparison.Ordinal),
+    "CSV export must include a header and the persisted event identifiers.");
+
+Console.WriteLine("Project B SQLite persistence, audit, review, export and retention tests passed.");

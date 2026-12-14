@@ -288,6 +288,67 @@
                                 </WrapPanel>
                             </Grid>
                         </TabItem>
+                        <TabItem Header="STORAGE &amp; EXPORTS">
+                            <Grid Margin="3,12,3,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0">
+                                    <TextBlock Text="PERSISTENT MATCH HISTORY" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock x:Name="StorageDatabaseText" Text="SQLite · checking database…" FontSize="9" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                                    <TextBlock x:Name="StorageCountsText" Text="Snapshots — · Events — · Signals — · Audit —" FontSize="9" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <TextBlock x:Name="StorageRetentionText" Text="Retention policy —" FontSize="8" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <Grid Grid.Row="1" Margin="0,12,0,7">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="StorageExportFormat" SelectedIndex="0" Height="32" Margin="0,0,8,0">
+                                        <ComboBoxItem Content="CSV" Tag="csv"/>
+                                        <ComboBoxItem Content="JSON" Tag="json"/>
+                                    </ComboBox>
+                                    <Button Grid.Column="1" Content="REFRESH" Click="RefreshStorage_Click" Padding="10,6" Background="#26344A" Foreground="{StaticResource TextBrush}" BorderBrush="#3A4D68"/>
+                                </Grid>
+                                <UniformGrid Grid.Row="2" Columns="2" Rows="2" Margin="0,0,0,10">
+                                    <Button Content="EXPORT EVENTS" Click="ExportEvents_Click" Margin="0,0,5,5" Padding="7,8"/>
+                                    <Button Content="EXPORT DETECTIONS" Click="ExportDetections_Click" Margin="5,0,0,5" Padding="7,8"/>
+                                    <Button Content="EXPORT SNAPSHOTS" Click="ExportSnapshots_Click" Margin="0,5,5,0" Padding="7,8"/>
+                                    <Button Content="EXPORT AUDIT" Click="ExportAudit_Click" Margin="5,5,0,0" Padding="7,8"/>
+                                </UniformGrid>
+                                <StackPanel Grid.Row="3" Margin="1,0,0,6">
+                                    <TextBlock Text="RECENT AUDIT HISTORY" FontSize="10" FontWeight="Bold"/>
+                                    <TextBlock x:Name="AuditCountText" Text="0 RECORDS" FontSize="8" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <ListView x:Name="AuditList" Grid.Row="4" Background="Transparent" BorderBrush="#20304A" BorderThickness="1" Padding="0">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="Padding" Value="3,4"/>
+                                            <Setter Property="Margin" Value="0,1"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#20304A" BorderThickness="0,0,0,1" Padding="4,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding TimeLabel}" FontSize="8" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Top"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Action}" FontSize="9" FontWeight="Bold" Foreground="#93C5FD"/>
+                                                        <TextBlock Text="{Binding Summary}" FontSize="8" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Grid>
+                        </TabItem>
                     </TabControl>
                     <Border Grid.Row="1" Background="{StaticResource PanelAltBrush}" CornerRadius="10" Padding="11" Margin="0,10,0,0">
                         <StackPanel>
@@ -302,7 +363,7 @@
         </Grid>
         <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="PROJECT B  •  COMMAND 7/10  •  DETECTION &amp; EVIDENCE REVIEW" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="PROJECT B  •  COMMAND 8/10  •  SQLITE HISTORY &amp; EXPORTS" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="WINDOWS 11  /  X64" FontSize="9" Foreground="#60A5FA" FontWeight="Bold" VerticalAlignment="Center"/>
         </Grid>
     </Grid>

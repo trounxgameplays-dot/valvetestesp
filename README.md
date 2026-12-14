@@ -1,11 +1,11 @@
 # Project B — Server Observer
 
-Command 6/10 · Authenticated CS2 server telemetry, measured map calibration and real match events  
+Command 8/10 · Authenticated CS2 telemetry, persistent match history and operator review  
 Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
 
 Project B is an operator-facing server-observability application. It displays real snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. The application does not attach to, read or write the CS2 client process, does not inject into the game, and does not install drivers or in-game overlays.
 
-## Delivered in Commands 1–7
+## Delivered in Commands 1–8
 
 - WPF desktop dashboard, authenticated ASP.NET Core API and versioned telemetry contract.
 - CounterStrikeSharp plugin reading real player controller/pawn state on the dedicated server.
@@ -18,6 +18,11 @@ Project B is an operator-facing server-observability application. It displays re
 - Calibration quality metrics, reference point history and persistent server-local map transforms.
 - Legacy axis-aligned map bounds remain compatible.
 - No mock players, fabricated positions or guessed map transforms.
+- SQLite-backed snapshots, match events, detection signals and operator review history.
+- Append-only audit records for accepted snapshots/event batches, generated signals, reviews, exports and retention runs.
+- Bounded data retention with configurable age and row-count limits.
+- CSV and JSON exports for snapshots, match events, detection signals and audit history.
+- Storage status and recent audit history inside the desktop operator console.
 
 ## Requirements
 
@@ -52,6 +57,37 @@ dotnet run --project .\src\ProjectB.Desktop\ProjectB.Desktop.csproj
 
 The API requires a 32+ character token and configured PROJECTB_SERVER_ID. The desktop connects to SignalR at `/hubs/telemetry`; its DATA PIPELINE card shows transport and heartbeat status.
 
+The API persists data in SQLite. By default, the database is created under the API process account's local application data directory:
+
+`%LOCALAPPDATA%\ProjectB\data\projectb-telemetry.sqlite3`
+
+To select a dedicated data directory or exact database file before starting the API:
+
+```powershell
+$env:PROJECTB_DATA_DIR = 'D:\ProjectBData'
+# Or set the full database file path instead:
+# $env:PROJECTB_DATABASE_PATH = 'D:\ProjectBData\projectb.sqlite3'
+```
+
+The account running the API must have read/write access to that directory. Keep this database on a local disk, not a shared network folder.
+
+
+## SQLite history, audit and exports (Command 8)
+
+The API stores current snapshots and snapshot history, match events, detection signals and operator review state in SQLite. Writes are committed before the API acknowledges them. On restart, the current snapshot and history remain available, and the detection engine rebuilds its analysis window from persisted server events.
+
+The desktop's `STORAGE & EXPORTS` tab shows record counts, database/WAL size, the active retention policy and recent audit history. Choose CSV or JSON and export snapshots, events, detections or audit records. The API export routes also accept `matchId`, `fromUtc`, `toUtc` and `limit` query parameters.
+
+Default retention:
+- Snapshots: 7 days, up to 50,000 records.
+- Match events: 90 days, up to 250,000 records.
+- Detection signals: 90 days, up to 50,000 records.
+- Audit history: 365 days, up to 100,000 records.
+
+The worker runs retention at startup and then every 60 minutes. To override values, configure `PROJECTB_RETENTION_SNAPSHOT_DAYS`, `PROJECTB_RETENTION_EVENT_DAYS`, `PROJECTB_RETENTION_DETECTION_DAYS`, `PROJECTB_RETENTION_AUDIT_DAYS`, `PROJECTB_MAX_SNAPSHOTS`, `PROJECTB_MAX_EVENTS`, `PROJECTB_MAX_DETECTIONS`, `PROJECTB_MAX_AUDIT_ENTRIES` and `PROJECTB_RETENTION_CLEANUP_MINUTES` on the API host. Values are clamped to documented safe ranges in the API.
+
+CSV exports neutralize spreadsheet formula-leading values. Export files still contain match details and pseudonymous player references; protect downloaded files as match data. The current shared bearer-token model is not per-operator identity; individual roles and signed adapter messages are part of Command 9.
+
 ## CS2 server plugin
 
 Install `ProjectB.Cs2Adapter.dll`, `ProjectB.Contracts.dll` and `ProjectB.Cs2Adapter.deps.json` from the `cs2-adapter/` output into:
@@ -76,7 +112,7 @@ Edit that server-local file with the API URL, 32+ character token, server ID and
 
 Use `!projectb_calibrate_status` to view progress and `!projectb_calibrate_cancel` to discard an unsaved session. A bad fit is not saved. Existing calibration remains intact.
 
-Full calibration instructions are in `docs/COMMAND-5.md`; event capture and timeline details are in `docs/COMMAND-6.md`. The desktop does not invent or download map imagery; use a map image you are authorized to use, and keep it unchanged while calibrating.
+Full calibration instructions are in `docs/COMMAND-5.md`; event capture in `docs/COMMAND-6.md`; detection rules in `docs/COMMAND-7.md`; and SQLite, audit, export and retention in `docs/COMMAND-8.md`. The desktop does not invent or download map imagery; use a map image you are authorized to use, and keep it unchanged while calibrating.
 
 ## Build and tests
 
@@ -88,4 +124,4 @@ dotnet publish .\src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj -c Rel
 dotnet publish .\src\ProjectB.Desktop\ProjectB.Desktop.csproj -c Release -o artifacts/desktop
 ```
 
-GitHub Actions uploads the Windows x64 API, desktop and server plugin together as `ProjectB-Windows-x64`. A green CI build verifies compilation, event contract validation, affine mathematics and packaging. It does not claim that any CS2 server has been connected, any match events have been received from a live match, or any map has been calibrated; those are verified on the authorized server with the operator's real map image and credentials.
+GitHub Actions uploads the Windows x64 API, desktop and server plugin together as `ProjectB-Windows-x64`. A green CI build verifies compilation, event, detection, SQLite durability, retention and export checks, affine mathematics and packaging. It does not claim that any CS2 server has been connected, any match events have been received from a live match, or any map has been calibrated; those are verified on the authorized server with the operator's real map image and credentials.

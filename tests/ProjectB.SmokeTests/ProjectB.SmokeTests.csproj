@@ -1,4 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-  <ItemGroup><ProjectReference Include="..\..\src\ProjectB.Contracts\ProjectB.Contracts.csproj" /></ItemGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ProjectB.Contracts\ProjectB.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj" />
+  </ItemGroup>
 </Project>

@@ -34,6 +34,6 @@ Open the `EVENT TIMELINE` tab in the right-side panel. Filter the recent event l
 
 ## Retention boundary
 
-The API retains the latest 2,500 events in memory and de-duplicates IDs while they remain in that buffer. Restarting the API clears this history. Command 8 adds SQLite persistence, audit history, exports and retention controls.
+At the time Command 6 was first delivered, the API used a bounded in-memory buffer. Command 8 replaced that buffer with SQLite persistence, restart recovery, audit history, exports and configurable retention.
 
 Live event export is available only when `allowLiveMatchTelemetry` is enabled in the dedicated server's local configuration, the authorized server is connected, and the API token/server ID match. The plugin does not fabricate events. CI validates contracts only; live capture still requires a real authorized CS2 server and match.

@@ -17,4 +17,4 @@
 - Use server-scoped HMAC pseudonymous player IDs; do not transmit raw Steam IDs.
 - Live export is disabled by default. Enable it only after verifying that the server is private/authorized, the token is protected and map calibration is correct.
 - Preserve server tick and source metadata so observations can be reproduced.
-- Add role-based access control, audit logging, retention limits, and signed adapter payloads before wider production deployment.
+- Complete role-based access control, individual operator attribution and signed adapter payloads before wider production deployment. SQLite audit logging and bounded retention are implemented in Command 8.

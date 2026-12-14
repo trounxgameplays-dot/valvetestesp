@@ -85,9 +85,9 @@ Each event contains:
 - optional actor and target names, teams and server-scoped HMAC player pseudonyms;
 - a concise description plus applicable damage, health, weapon, hitgroup, headshot or bombsite fields.
 
-The event batch uses the same Bearer token and X-ProjectB-ServerId binding as snapshots. The API validates every record, de-duplicates event IDs, stores the latest 2,500 events in a bounded in-memory ring, and broadcasts accepted batches to the server's SignalR group. GET /api/v1/events?matchId=<matchId>&limit=150 supplies the HTTP fallback used by the desktop. The operator desktop shows a recent-event timeline with round, combat and objective filters.
+The event batch uses the same Bearer token and X-ProjectB-ServerId binding as snapshots. The API validates every record, de-duplicates event IDs, and broadcasts accepted batches to the server's SignalR group. The original bounded in-memory ring was replaced by the SQLite event history in Command 8. GET /api/v1/events?matchId=<matchId>&limit=150 supplies the HTTP fallback used by the desktop. The operator desktop shows a recent-event timeline with round, combat and objective filters.
 
-The API ring buffer is intentionally volatile in Command 6. Command 8 adds durable SQLite persistence, audit history and retention policies. Event examples in this document describe the wire format only; CI fixtures are contract tests, not simulated live match telemetry.
+Command 8 now persists event history in SQLite with audit records and configurable retention. Event examples in this document describe the wire format only; CI fixtures are contract tests, not simulated live match telemetry.
 
 No CS2 client process attachment, process memory access, injection, kernel driver or in-game overlay is part of this implementation.
 
@@ -111,4 +111,32 @@ Each signal includes its rule ID, explanation, threshold summary, actor pseudony
 
 An operator can mark a signal reviewed, mark it false positive or reopen it through POST /api/v1/detections/{signalId}/review. The review note is limited to 500 characters. The desktop Analysis workspace shows the signal, threshold, limitations and evidence; selecting an evidence item navigates to its event in the event timeline.
 
-These rules are triage indicators only. They do not prove cheating, infer intent, inspect a client process or make automatic player sanctions. A human must check the recorded demo, POV, tickrate, latency and surrounding round context. In-memory event and signal state is bounded and volatile until Command 8 adds SQLite persistence.
+These rules are triage indicators only. They do not prove cheating, infer intent, inspect a client process or make automatic player sanctions. A human must check the recorded demo, POV, tickrate, latency and surrounding round context. Event and signal history is stored in SQLite with retention limits; the detection engine's working window is reconstructed from persisted events at API startup.
+
+
+## SQLite persistence and history (Command 8)
+
+The API opens one local SQLite database and stores:
+- `snapshots`: accepted snapshots keyed by server, match and tick;
+- `match_events`: accepted server events with a server/event unique key for duplicate suppression;
+- `detection_signals`: generated signals and current review state;
+- `audit_log`: append-only records for received snapshots, accepted event batches, generated detection signals, review changes, exports and retention runs.
+
+All write paths use transactions. Snapshot/event/detection rows are committed before the API acknowledges them. On API startup, the latest snapshot is loaded from SQLite and the detection engine rebuilds its recent per-match event window from persisted records. Existing signal IDs are inserted idempotently, so a restart does not overwrite saved operator review state.
+
+Default database location is `%LOCALAPPDATA%\ProjectB\data\projectb-telemetry.sqlite3` for the Windows account running the API. Set `PROJECTB_DATA_DIR` to select a directory or `PROJECTB_DATABASE_PATH` for a full custom file path. The process identity needs write access.
+
+The API reports storage statistics through GET `/api/v1/storage` and returns up to 5,000 audit entries through GET `/api/v1/audit`. Authenticated exports are available through GET `/api/v1/exports/{dataset}?format=csv|json` where dataset is `snapshots`, `events`, `detections` or `audit`. Optional query parameters: `matchId`, `fromUtc`, `toUtc` and `limit` (maximum 50,000 rows). Export requests are recorded in the audit log.
+
+Retention defaults are 7 days/50,000 snapshots; 90 days/250,000 events; 90 days/50,000 detection signals; and 365 days/100,000 audit records. The API cleans at startup and then hourly. Environment overrides:
+- `PROJECTB_RETENTION_SNAPSHOT_DAYS`
+- `PROJECTB_RETENTION_EVENT_DAYS`
+- `PROJECTB_RETENTION_DETECTION_DAYS`
+- `PROJECTB_RETENTION_AUDIT_DAYS`
+- `PROJECTB_MAX_SNAPSHOTS`
+- `PROJECTB_MAX_EVENTS`
+- `PROJECTB_MAX_DETECTIONS`
+- `PROJECTB_MAX_AUDIT_ENTRIES`
+- `PROJECTB_RETENTION_CLEANUP_MINUTES`
+
+The desktop `STORAGE & EXPORTS` tab displays database counts and recent audit rows, and downloads CSV or JSON files using the authenticated API.

@@ -32,4 +32,4 @@ Review states are `pending`, `reviewed` and `false_positive`. A review note is o
 
 A signal is a review candidate, not a cheating verdict. Fast kills, damage cadence and headshot ratio can be caused by legitimate skill, weapon spray, map/round context, tickrate and latency. The tool does not automatically ban, sanction or label a player a cheater. Review the server demo, player POV and full context before drawing conclusions.
 
-The current API retains up to 1,000 detection signals and 2,500 source events in memory. They are lost when the API restarts. Command 8 adds SQLite persistence, audit history, exports and retention controls. The test fixtures validate deterministic rule behavior; they are not represented as live match data.
+At the time Command 7 was first delivered, detection signals and source events were held in bounded memory. Command 8 migrated them to SQLite, preserving review state across API restarts and adding audit history, exports and retention controls. The test fixtures validate deterministic rule behavior; they are not represented as live match data.

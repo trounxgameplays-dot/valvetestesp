@@ -12,6 +12,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Input;
+using Microsoft.Win32;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using IOPath = System.IO.Path;
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<DetectionRow> _detections = new();
     private readonly Dictionary<string, DetectionRow> _detectionRowsById = new(StringComparer.Ordinal);
     private readonly ObservableCollection<DetectionEvidenceRow> _detectionEvidence = new();
+    private readonly ObservableCollection<AuditRow> _auditEntries = new();
     private string? _selectedSignalId;
     private ICollectionView? _eventsView;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -67,6 +69,7 @@ public partial class MainWindow : Window
         EventsList.ItemsSource = _eventsView;
         DetectionsList.ItemsSource = _detections;
         DetectionEvidenceList.ItemsSource = _detectionEvidence;
+        AuditList.ItemsSource = _auditEntries;
         MapCanvas.MouseLeftButtonDown += MapCanvas_MouseLeftButtonDown;
 
         var configuredMapName = Environment.GetEnvironmentVariable("PROJECTB_MAP_NAME");
@@ -89,6 +92,7 @@ public partial class MainWindow : Window
             await PollAsync();
             await PollEventsAsync();
             await PollDetectionsAsync();
+            await RefreshStorageAsync();
         };
 
         Closed += async (_, _) =>
@@ -466,6 +470,159 @@ public partial class MainWindow : Window
         _ => new SolidColorBrush(Color.FromRgb(148, 163, 184))
     };
 
+
+
+    private async Task RefreshStorageAsync()
+    {
+        if (_http.DefaultRequestHeaders.Authorization is null)
+        {
+            StorageDatabaseText.Text = "Configure PROJECTB_API_TOKEN to inspect persistent storage.";
+            return;
+        }
+
+        try
+        {
+            using var storageResponse = await _http.GetAsync(new Uri(new Uri(_baseUrl), "api/v1/storage"));
+            if (storageResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                StorageDatabaseText.Text = "API authentication failed.";
+                return;
+            }
+            storageResponse.EnsureSuccessStatusCode();
+            var stats = await storageResponse.Content.ReadFromJsonAsync<TelemetryStorageStatistics>();
+            if (stats is not null)
+            {
+                StorageDatabaseText.Text =
+                    $"SQLite · {stats.DatabaseFileName} · {FormatBytes(stats.DatabaseSizeBytes + stats.DatabaseWalSizeBytes)}";
+                StorageCountsText.Text =
+                    $"Snapshots {stats.SnapshotCount:N0} · Events {stats.EventCount:N0}\n" +
+                    $"Signals {stats.DetectionCount:N0} · Audit {stats.AuditCount:N0}";
+                StorageRetentionText.Text =
+                    $"Retenção: snapshots {stats.Retention.SnapshotRetentionDays}d · eventos {stats.Retention.EventRetentionDays}d · " +
+                    $"alertas {stats.Retention.DetectionRetentionDays}d · auditoria {stats.Retention.AuditRetentionDays}d";
+            }
+
+            using var auditResponse = await _http.GetAsync(new Uri(new Uri(_baseUrl), "api/v1/audit?limit=100"));
+            auditResponse.EnsureSuccessStatusCode();
+            var audit = await auditResponse.Content.ReadFromJsonAsync<List<AuditLogEntry>>();
+            if (audit is not null)
+            {
+                _auditEntries.Clear();
+                foreach (var entry in audit)
+                {
+                    var summary = entry.DetailsJson;
+                    if (summary.Length > 180)
+                        summary = summary[..177] + "...";
+                    _auditEntries.Add(new AuditRow(
+                        entry.Id,
+                        entry.OccurredAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss"),
+                        entry.Action,
+                        $"{entry.Actor}{(string.IsNullOrWhiteSpace(entry.SubjectId) ? string.Empty : $" · {entry.SubjectId}")}\n{summary}"));
+                }
+                AuditCountText.Text = $"{_auditEntries.Count} RECORDS";
+            }
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            TaskCanceledException or
+            InvalidOperationException or
+            UriFormatException or
+            JsonException)
+        {
+            StorageDatabaseText.Text = "SQLite storage details unavailable · API offline.";
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1024L * 1024 * 1024)
+            return $"{bytes / (1024d * 1024 * 1024):0.00} GB";
+        if (bytes >= 1024L * 1024)
+            return $"{bytes / (1024d * 1024):0.0} MB";
+        if (bytes >= 1024)
+            return $"{bytes / 1024d:0.0} KB";
+        return $"{bytes:N0} B";
+    }
+
+    private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshStorageAsync();
+    }
+
+    private async void ExportEvents_Click(object sender, RoutedEventArgs e)
+    {
+        await DownloadExportAsync("events");
+    }
+
+    private async void ExportDetections_Click(object sender, RoutedEventArgs e)
+    {
+        await DownloadExportAsync("detections");
+    }
+
+    private async void ExportSnapshots_Click(object sender, RoutedEventArgs e)
+    {
+        await DownloadExportAsync("snapshots");
+    }
+
+    private async void ExportAudit_Click(object sender, RoutedEventArgs e)
+    {
+        await DownloadExportAsync("audit");
+    }
+
+    private async Task DownloadExportAsync(string dataset)
+    {
+        if (_http.DefaultRequestHeaders.Authorization is null)
+        {
+            LastUpdateText.Text = "Configure the API token before exporting.";
+            return;
+        }
+
+        var format = (StorageExportFormat.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "csv";
+        var extension = format == "csv" ? "csv" : "json";
+        var dialog = new SaveFileDialog
+        {
+            Title = $"Exportar {dataset} do Project B",
+            FileName = $"projectb-{dataset}-{DateTime.Now:yyyyMMdd-HHmmss}.{extension}",
+            Filter = format == "csv" ? "Arquivo CSV (*.csv)|*.csv" : "Arquivo JSON (*.json)|*.json",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var matchQuery = _lastSnapshot is null
+                ? string.Empty
+                : "&matchId=" + Uri.EscapeDataString(_lastSnapshot.MatchId);
+            var uri = new Uri(
+                new Uri(_baseUrl),
+                $"api/v1/exports/{dataset}?format={format}{matchQuery}&limit=50000");
+            using var response = await _http.GetAsync(uri);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                LastUpdateText.Text = "A API rejeitou o token configurado.";
+                return;
+            }
+
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            await File.WriteAllBytesAsync(dialog.FileName, bytes);
+            LastUpdateText.Text = $"Exportação concluída: {IOPath.GetFileName(dialog.FileName)} · {FormatBytes(bytes.LongLength)}";
+            await RefreshStorageAsync();
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            TaskCanceledException or
+            IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException or
+            UriFormatException)
+        {
+            LastUpdateText.Text = $"Falha na exportação: {ex.Message}";
+        }
+    }
 
     private async Task PollDetectionsAsync()
     {
@@ -1067,6 +1224,12 @@ public partial class MainWindow : Window
             _ => "OTHER"
         };
     }
+
+    private sealed record AuditRow(
+        long Id,
+        string TimeLabel,
+        string Action,
+        string Summary);
 
     private sealed record DetectionRow(
         string SignalId,

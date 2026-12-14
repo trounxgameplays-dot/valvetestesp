@@ -35,6 +35,7 @@ public static class SnapshotValidator
         if (string.IsNullOrWhiteSpace(snapshot.MatchId) || snapshot.MatchId.Length > 80) errors.Add("matchId is required and must be at most 80 characters.");
         if (string.IsNullOrWhiteSpace(snapshot.MapName) || snapshot.MapName.Length > 80) errors.Add("mapName is required and must be at most 80 characters.");
         if (snapshot.CapturedAtUtc == default) errors.Add("capturedAtUtc is required.");
+        if (snapshot.Tick > long.MaxValue) errors.Add("tick exceeds the supported signed 64-bit storage range.");
         if (snapshot.Players is null) errors.Add("players is required.");
         else
         {

@@ -17,10 +17,13 @@ if (expectedServerId.Length > 80)
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
-builder.Services.AddSingleton<SnapshotStore>();
+builder.Services.AddSingleton(new SqliteTelemetryDatabase());
+builder.Services.AddSingleton<SnapshotStore>(services =>
+    new SnapshotStore(services.GetRequiredService<SqliteTelemetryDatabase>(), expectedServerId));
 builder.Services.AddSingleton<EventStore>();
 builder.Services.AddSingleton<DetectionStore>();
 builder.Services.AddSingleton<DetectionEngine>();
+builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddSignalR(options =>
 {
     options.KeepAliveInterval = TimeSpan.FromSeconds(10);
@@ -31,6 +34,24 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 
 var app = builder.Build();
 var expectedToken = Encoding.UTF8.GetBytes(token);
+
+// Apply retention and rebuild the in-memory detection window from persisted server events.
+// Signal IDs are stored idempotently, preserving saved operator reviews.
+var database = app.Services.GetRequiredService<SqliteTelemetryDatabase>();
+var startupCleanup = database.ApplyRetention();
+app.Logger.LogInformation(
+    "Project B SQLite database ready. Startup retention deleted snapshots={Snapshots}, events={Events}, detections={Detections}, audit={Audit}.",
+    startupCleanup.SnapshotsDeleted,
+    startupCleanup.EventsDeleted,
+    startupCleanup.DetectionsDeleted,
+    startupCleanup.AuditEntriesDeleted);
+var detectionEngine = app.Services.GetRequiredService<DetectionEngine>();
+var detectionStore = app.Services.GetRequiredService<DetectionStore>();
+var recoveredSignals = detectionEngine.Evaluate(
+    app.Services.GetRequiredService<EventStore>().GetDetectionWarmupEvents(expectedServerId));
+var recoveredCount = detectionStore.AddRange(recoveredSignals).Count;
+if (recoveredCount > 0)
+    app.Logger.LogInformation("Reconstructed {SignalCount} missing detection signals from persisted match events.", recoveredCount);
 
 app.Use(async (context, next) =>
 {
@@ -64,7 +85,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/health", () => Results.Ok(new
+app.MapGet("/health", (SqliteTelemetryDatabase store) => Results.Ok(new
 {
     status = "ok",
     service = "ProjectB.Telemetry.Api",
@@ -72,7 +93,10 @@ app.MapGet("/health", () => Results.Ok(new
     serverIdConfigured = true,
     transport = "SignalR",
     heartbeatSeconds = 10,
-    clientTimeoutSeconds = 35
+    clientTimeoutSeconds = 35,
+    persistence = "SQLite",
+    schemaVersion = 1,
+    databaseReady = true
 }));
 
 app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
@@ -101,6 +125,115 @@ app.MapGet("/api/v1/detections", (HttpRequest request, DetectionStore store) =>
         ? Math.Clamp(requestedLimit, 1, 200)
         : 100;
     return Results.Ok(store.GetRecent(serverId, matchId, limit));
+});
+
+app.MapGet("/api/v1/audit", (HttpRequest request, SqliteTelemetryDatabase store) =>
+{
+    var serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
+    var limit = int.TryParse(request.Query["limit"], out var requestedLimit)
+        ? Math.Clamp(requestedLimit, 1, 5000)
+        : 100;
+    DateTimeOffset? fromUtc = null;
+    DateTimeOffset? toUtc = null;
+    if (request.Query.TryGetValue("fromUtc", out var fromValue))
+    {
+        if (!DateTimeOffset.TryParse(fromValue, out var parsedFrom))
+            return Results.BadRequest(new { error = "invalid_fromUtc" });
+        fromUtc = parsedFrom.ToUniversalTime();
+    }
+    if (request.Query.TryGetValue("toUtc", out var toValue))
+    {
+        if (!DateTimeOffset.TryParse(toValue, out var parsedTo))
+            return Results.BadRequest(new { error = "invalid_toUtc" });
+        toUtc = parsedTo.ToUniversalTime();
+    }
+    if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
+        return Results.BadRequest(new { error = "fromUtc_must_not_be_after_toUtc" });
+
+    var action = request.Query["action"].ToString();
+    return Results.Ok(store.GetAuditLog(serverId, fromUtc, toUtc, action, limit));
+});
+
+app.MapGet("/api/v1/storage", (SqliteTelemetryDatabase store) =>
+    Results.Ok(store.GetStatistics(Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty)));
+
+app.MapGet("/api/v1/exports/{dataset}", (
+    string dataset,
+    HttpRequest request,
+    SqliteTelemetryDatabase database,
+    EventStore events,
+    DetectionStore detections) =>
+{
+    dataset = dataset.ToLowerInvariant();
+    var serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
+    var matchId = request.Query["matchId"].ToString();
+    var format = request.Query["format"].ToString().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(format))
+        format = "json";
+    if (format is not ("json" or "csv"))
+        return Results.BadRequest(new { error = "format_must_be_json_or_csv" });
+
+    var limit = int.TryParse(request.Query["limit"], out var requestedLimit)
+        ? Math.Clamp(requestedLimit, 1, 50000)
+        : 50000;
+    DateTimeOffset? fromUtc = null;
+    DateTimeOffset? toUtc = null;
+    if (request.Query.TryGetValue("fromUtc", out var fromValue))
+    {
+        if (!DateTimeOffset.TryParse(fromValue, out var parsedFrom))
+            return Results.BadRequest(new { error = "invalid_fromUtc" });
+        fromUtc = parsedFrom.ToUniversalTime();
+    }
+    if (request.Query.TryGetValue("toUtc", out var toValue))
+    {
+        if (!DateTimeOffset.TryParse(toValue, out var parsedTo))
+            return Results.BadRequest(new { error = "invalid_toUtc" });
+        toUtc = parsedTo.ToUniversalTime();
+    }
+    if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
+        return Results.BadRequest(new { error = "fromUtc_must_not_be_after_toUtc" });
+
+    object records = dataset switch
+    {
+        "snapshots" => database.GetSnapshots(serverId, matchId, fromUtc, toUtc, limit),
+        "events" => events.GetForExport(serverId, matchId, fromUtc, toUtc, limit),
+        "detections" => detections.GetForExport(serverId, matchId, fromUtc, toUtc, limit),
+        "audit" => database.GetAuditLog(serverId, fromUtc, toUtc, null, limit),
+        _ => Array.Empty<object>()
+    };
+    if (dataset is not ("snapshots" or "events" or "detections" or "audit"))
+        return Results.NotFound(new { error = "unknown_export_dataset", supported = new[] { "snapshots", "events", "detections", "audit" } });
+
+    var count = records switch
+    {
+        IReadOnlyList<MatchSnapshot> snapshots => snapshots.Count,
+        IReadOnlyList<MatchEvent> eventItems => eventItems.Count,
+        IReadOnlyList<DetectionSignal> signals => signals.Count,
+        IReadOnlyList<AuditLogEntry> auditItems => auditItems.Count,
+        _ => 0
+    };
+    var content = format == "csv"
+        ? TelemetryExportFormatter.ToCsv(dataset, records)
+        : dataset switch
+        {
+            "snapshots" => TelemetryExportFormatter.ToJson((IReadOnlyList<MatchSnapshot>)records),
+            "events" => TelemetryExportFormatter.ToJson((IReadOnlyList<MatchEvent>)records),
+            "detections" => TelemetryExportFormatter.ToJson((IReadOnlyList<DetectionSignal>)records),
+            "audit" => TelemetryExportFormatter.ToJson((IReadOnlyList<AuditLogEntry>)records),
+            _ => "[]"
+        };
+
+    database.RecordOperatorAction(
+        serverId,
+        "data_exported",
+        "operator-token",
+        dataset,
+        new { dataset, format, recordCount = count, matchId, fromUtc, toUtc });
+
+    var extension = format == "csv" ? "csv" : "json";
+    var contentType = format == "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8";
+    var fileName = $"projectb-{dataset}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.{extension}";
+    return Results.File(System.Text.Encoding.UTF8.GetBytes(content), contentType, fileName);
 });
 
 app.MapPost("/api/v1/snapshot", PublishSnapshotAsync);

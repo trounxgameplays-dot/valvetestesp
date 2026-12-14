@@ -90,6 +90,8 @@ public static class MatchEventBatchValidator
                 errors.Add($"Duplicate eventId in batch: {item.EventId}.");
             if (item.Sequence < 1)
                 errors.Add($"Event {item.EventId} requires a positive sequence.");
+            if (item.Tick > long.MaxValue)
+                errors.Add($"Event {item.EventId} tick exceeds the supported signed 64-bit storage range.");
             if (!string.Equals(item.ServerId, batch.ServerId, StringComparison.Ordinal))
                 errors.Add($"Event {item.EventId} has a different serverId from its batch.");
             if (string.IsNullOrWhiteSpace(item.MatchId) || item.MatchId.Length > 80)
