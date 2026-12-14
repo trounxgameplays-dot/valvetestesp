@@ -353,6 +353,41 @@ Assert(rules.Count == 3 && rules.All(rule =>
         !string.IsNullOrWhiteSpace(rule.Limitations)),
     "Every detection rule must expose its trigger, threshold and limitations.");
 
+var restartTimestamp = DateTimeOffset.UtcNow.AddMinutes(-1);
+var restartEvents = new[]
+{
+    new MatchEvent
+    {
+        EventId = "restart-session-kill-01", Sequence = 8000,
+        ServerId = "private-test-server", MatchId = "match-restart-order",
+        MapName = "de_example", Type = MatchEventTypes.PlayerDied, Tick = 1000,
+        OccurredAtUtc = restartTimestamp, RoundNumber = 5,
+        ActorPlayerId = "pseudo-restart-attacker", ActorDisplayName = "Attacker",
+        Description = "Kill before adapter restart"
+    },
+    new MatchEvent
+    {
+        EventId = "restart-session-kill-02", Sequence = 1,
+        ServerId = "private-test-server", MatchId = "match-restart-order",
+        MapName = "de_example", Type = MatchEventTypes.PlayerDied, Tick = 1050,
+        OccurredAtUtc = restartTimestamp.AddSeconds(1), RoundNumber = 5,
+        ActorPlayerId = "pseudo-restart-attacker", ActorDisplayName = "Attacker",
+        Description = "Kill after adapter restart one"
+    },
+    new MatchEvent
+    {
+        EventId = "restart-session-kill-03", Sequence = 2,
+        ServerId = "private-test-server", MatchId = "match-restart-order",
+        MapName = "de_example", Type = MatchEventTypes.PlayerDied, Tick = 1100,
+        OccurredAtUtc = restartTimestamp.AddSeconds(2), RoundNumber = 5,
+        ActorPlayerId = "pseudo-restart-attacker", ActorDisplayName = "Attacker",
+        Description = "Kill after adapter restart two"
+    }
+};
+Assert(new DetectionEngine(detectionOptions).Evaluate(restartEvents)
+        .Any(signal => signal.RuleId == "rapid_kill_cluster"),
+    "Detection warm-up must order events by occurrence time when adapter sequence resets after a plugin restart.");
+
 Console.WriteLine("Project B snapshot, event, detection, review and map-calibration smoke tests passed.");
 
 
@@ -487,8 +522,10 @@ Assert(reopenedDetections.AddRange(regeneratedAfterRestart).Count == 0 &&
 Assert(reopenedDatabase.GetAuditLog("private-test-server", null, null, null, 100)
         .Any(entry => entry.Action == "detection_review_updated"),
     "Audit history must retain the review action across database reopen.");
-Assert(reopenedDatabase.GetEvents("private-test-server", "match-0001", null, null, 50000).Count >= 4,
-    "The JSON/CSV export query must expose persisted events.");
+Assert(reopenedDatabase.GetEvents("private-test-server", "match-0001", null, null, 50000).Count == 1,
+    "The match-filtered export query should return only the selected match's persisted events.");
+Assert(reopenedDatabase.GetEvents("private-test-server", null, null, null, 50000).Count >= 4,
+    "The unfiltered export query must expose events from all retained matches.");
 var csvExport = TelemetryExportFormatter.ToCsv(
     "events",
     reopenedEvents.GetForExport("private-test-server", "match-0001", null, null, 50000));

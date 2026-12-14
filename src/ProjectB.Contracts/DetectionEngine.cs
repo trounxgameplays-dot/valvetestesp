@@ -93,7 +93,7 @@ public sealed class DetectionEngine
         var generated = new List<DetectionSignal>();
         lock (_gate)
         {
-            foreach (var item in incoming.OrderBy(item => item.Sequence))
+            foreach (var item in incoming.OrderBy(item => item.OccurredAtUtc).ThenBy(item => item.Sequence))
             {
                 if (string.IsNullOrWhiteSpace(item.EventId))
                     continue;
