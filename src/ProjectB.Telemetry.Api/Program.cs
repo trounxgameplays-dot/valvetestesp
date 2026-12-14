@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using ProjectB.Contracts;
@@ -6,6 +7,10 @@ using ProjectB.Telemetry.Api;
 var token = Environment.GetEnvironmentVariable("PROJECTB_API_TOKEN");
 if (string.IsNullOrWhiteSpace(token) || token.Length < 32)
     throw new InvalidOperationException("Set PROJECTB_API_TOKEN to a secret of at least 32 characters before starting the API.");
+
+var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
+if (!string.IsNullOrWhiteSpace(expectedServerId) && expectedServerId.Length > 80)
+    throw new InvalidOperationException("PROJECTB_SERVER_ID must be at most 80 characters.");
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
@@ -19,6 +24,14 @@ app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api"))
     {
+        var remoteAddress = context.Connection.RemoteIpAddress;
+        if (!context.Request.IsHttps && remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { error = "https_required_for_remote_api_requests" });
+            return;
+        }
+
         var header = context.Request.Headers["Authorization"].ToString();
         var supplied = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : string.Empty;
         var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
@@ -33,14 +46,35 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ProjectB.Telemetry.Api", contractVersion = 1 }));
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "ok",
+    service = "ProjectB.Telemetry.Api",
+    contractVersion = 1,
+    serverIdConfigured = !string.IsNullOrWhiteSpace(expectedServerId)
+}));
+
 app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
 {
     var snapshot = store.GetCurrent();
     return snapshot is null ? Results.NoContent() : Results.Ok(snapshot);
 });
-app.MapPost("/api/v1/snapshot", (MatchSnapshot snapshot, SnapshotStore store) =>
+
+app.MapPost("/api/v1/snapshot", (MatchSnapshot snapshot, HttpRequest request, SnapshotStore store) =>
 {
+    if (string.IsNullOrWhiteSpace(expectedServerId))
+        return Results.Problem(
+            title: "Server identity is not configured.",
+            detail: "Set PROJECTB_SERVER_ID on the API host before accepting server telemetry.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    var headerServerId = request.Headers["X-ProjectB-ServerId"].ToString();
+    if (!string.Equals(headerServerId, expectedServerId, StringComparison.Ordinal) ||
+        !string.Equals(snapshot.ServerId, expectedServerId, StringComparison.Ordinal))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
     var errors = SnapshotValidator.Validate(snapshot);
     if (errors.Count > 0)
         return Results.ValidationProblem(errors.GroupBy(e => "snapshot").ToDictionary(g => g.Key, g => g.ToArray()));
