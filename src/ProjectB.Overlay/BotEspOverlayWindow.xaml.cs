@@ -84,7 +84,7 @@ public partial class BotEspOverlayWindow : Window
 
         var snapshot = _snapshot;
         if (snapshot is null ||
-            DateTimeOffset.UtcNow - _receivedAtUtc > TimeSpan.FromMilliseconds(1500))
+            DateTimeOffset.UtcNow - _receivedAtUtc > TimeSpan.FromMilliseconds(750))
         {
             AddStatus("PROJECT B · BOT ESP · AGUARDANDO SERVIDOR DE TESTE");
             return;
