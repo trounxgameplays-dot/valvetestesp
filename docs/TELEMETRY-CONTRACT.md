@@ -140,3 +140,16 @@ Retention defaults are 7 days/50,000 snapshots; 90 days/250,000 events; 90 days/
 - `PROJECTB_RETENTION_CLEANUP_MINUTES`
 
 The desktop `STORAGE & EXPORTS` tab displays database counts and recent audit rows, and downloads CSV or JSON files using the authenticated API.
+
+
+## Adapter request authentication (Command 9)
+
+Snapshot and event-batch POST requests require both the server bearer credential and an HMAC-SHA256 signature. The signature is computed over the exact UTF-8 request body bytes, uppercase HTTP method, path and query, configured server ID, Unix timestamp and random nonce. Required headers:
+
+- `Authorization: Bearer <PROJECTB_SERVER_TOKEN>`
+- `X-ProjectB-ServerId`
+- `X-ProjectB-Timestamp` (Unix seconds)
+- `X-ProjectB-Nonce` (random 16–80 character alphanumeric/hyphen value)
+- `X-ProjectB-Signature` (64-character hexadecimal HMAC-SHA256)
+
+The API permits at most 90 seconds of clock skew and persists accepted nonces in SQLite for three minutes. A nonce cannot be reused for the same server during its retention window, including after an API restart. The signing secret is independent from every bearer token. See `docs/COMMAND-9.md` for configuration.

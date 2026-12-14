@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -42,7 +41,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
     private DateTimeOffset _nextEventRetryUtc = DateTimeOffset.MinValue;
 
     public override string ModuleName => "Project B Server Telemetry Adapter";
-    public override string ModuleVersion => "1.2.0";
+    public override string ModuleVersion => "1.3.0";
     public override string ModuleAuthor => "Project B";
     public override string ModuleDescription => "Authenticated server-side CS2 telemetry, measured map calibration and match event timeline.";
 
@@ -77,7 +76,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             }
 
             _httpClient = new HttpClient { BaseAddress = new Uri(_config.ApiUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(2) };
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _config.ApiToken);
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _config.ServerToken);
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-ProjectB-ServerId", _config.ServerId);
             _shutdown = new CancellationTokenSource();
 
@@ -535,6 +534,35 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         _ = SendEventBatchAsync(items, _shutdown.Token);
     }
 
+    private async Task<HttpResponseMessage> SendSignedPostAsync<T>(
+        string relativePath,
+        T payload,
+        CancellationToken cancellationToken)
+    {
+        var config = _config ?? throw new InvalidOperationException("Adapter configuration is unavailable.");
+        var client = _httpClient ?? throw new InvalidOperationException("Adapter HTTP client is unavailable.");
+        var body = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        var requestUri = new Uri(client.BaseAddress!, relativePath);
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var timestampText = timestamp.ToString(CultureInfo.InvariantCulture);
+        var nonce = Guid.NewGuid().ToString("N");
+        var signature = RequestSigning.CreateSignature(
+            config.SigningSecret, timestamp, nonce, HttpMethod.Post.Method,
+            requestUri.PathAndQuery, config.ServerId, body);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, requestUri)
+        {
+            Content = new ByteArrayContent(body)
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        request.Headers.TryAddWithoutValidation("X-ProjectB-Timestamp", timestampText);
+        request.Headers.TryAddWithoutValidation("X-ProjectB-Nonce", nonce);
+        request.Headers.TryAddWithoutValidation("X-ProjectB-Signature", signature);
+
+        return await client.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+
     private async Task SendEventBatchAsync(List<MatchEvent> items, CancellationToken cancellationToken)
     {
         try
@@ -546,10 +574,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 Events = items
             };
 
-            using var response = await _httpClient!.PostAsJsonAsync(
+            using var response = await SendSignedPostAsync(
                 "api/v1/events/batch",
                 batch,
-                JsonOptions,
                 cancellationToken);
 
             if (!response.IsSuccessStatusCode)
@@ -739,10 +766,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
     {
         try
         {
-            using var response = await _httpClient!.PostAsJsonAsync(
+            using var response = await SendSignedPostAsync(
                 "api/v1/snapshot",
                 snapshot,
-                JsonOptions,
                 cancellationToken);
 
             if (!response.IsSuccessStatusCode)
@@ -784,7 +810,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
     private static string CreatePseudonymousPlayerId(AdapterConfig config, string serverPlayerId)
     {
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(config.ApiToken));
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(config.ServerToken));
         var digest = hmac.ComputeHash(Encoding.UTF8.GetBytes($"{config.ServerId}:{serverPlayerId}"));
         return Convert.ToHexString(digest.AsSpan(0, 10)).ToLowerInvariant();
     }
@@ -795,8 +821,10 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             throw new InvalidOperationException("serverId is required and must be at most 80 characters.");
         if (string.IsNullOrWhiteSpace(config.MatchId) || config.MatchId.Length > 80)
             throw new InvalidOperationException("matchId is required and must be at most 80 characters.");
-        if (string.IsNullOrWhiteSpace(config.ApiToken) || config.ApiToken.Length < 32)
-            throw new InvalidOperationException("apiToken must contain at least 32 characters.");
+        if (string.IsNullOrWhiteSpace(config.ServerToken) || config.ServerToken.Length < 32)
+            throw new InvalidOperationException("serverToken must contain at least 32 characters.");
+        if (string.IsNullOrWhiteSpace(config.SigningSecret) || config.SigningSecret.Length < 32)
+            throw new InvalidOperationException("signingSecret must contain at least 32 characters.");
         if (config.CaptureIntervalMs is < 250 or > 2000)
             throw new InvalidOperationException("captureIntervalMs must be between 250 and 2000.");
         if (!Uri.TryCreate(config.ApiUrl, UriKind.Absolute, out var apiUri) ||
@@ -822,7 +850,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
     private sealed class AdapterConfig
     {
         public string ApiUrl { get; init; } = string.Empty;
-        public string ApiToken { get; init; } = string.Empty;
+        public string ServerToken { get; init; } = string.Empty;
+        public string SigningSecret { get; init; } = string.Empty;
         public string ServerId { get; init; } = string.Empty;
         public string MatchId { get; init; } = string.Empty;
         public int CaptureIntervalMs { get; init; } = 500;

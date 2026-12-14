@@ -42,7 +42,7 @@ Use a local disk and grant the API service identity read/write access. SQLite is
 - `GET /api/v1/exports/detections?format=csv|json`
 - `GET /api/v1/exports/audit?format=csv|json`
 
-Exports accept optional `matchId`, `fromUtc`, `toUtc` and `limit` filters. One request is capped at 50,000 records. All routes are protected by the existing bearer token. Export requests are written to the audit log. CSV text fields are escaped and formula-leading values are neutralized.
+Exports accept optional `matchId`, `fromUtc`, `toUtc` and `limit` filters. One request is capped at 50,000 records. Read endpoints accept the reader or operator role. Audit, storage and export routes require the operator role. Export requests are written to the audit log. CSV text fields are escaped and formula-leading values are neutralized.
 
 ## Retention defaults and configuration
 
@@ -79,7 +79,7 @@ Open `STORAGE & EXPORTS` in the right-side panel. It shows:
 
 ## Operations and limitations
 
-The current API uses a shared bearer token, not individual operator accounts. Audit actors identify the server adapter, detection engine, retention worker or shared operator token; this is not personal attribution. Command 9 adds roles, signed adapter messages and more production hardening.
+Command 9 adds separate reader, operator and server-adapter credentials plus HMAC-signed ingestion and persistent nonce replay protection. Role credentials are still shared secrets, not individual operator accounts; audit actor labels are not personal attribution.
 
 Restrict the SQLite folder to the API service identity and trusted administrators. Export files contain match details and pseudonymous player references, so protect them as confidential match data. Use a SQLite-aware backup process while the service is active; do not copy only the main database file while WAL is active.
 

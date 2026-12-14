@@ -1,22 +1,13 @@
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.SignalR;
 using ProjectB.Contracts;
 using ProjectB.Telemetry.Api;
 
-var token = Environment.GetEnvironmentVariable("PROJECTB_API_TOKEN");
-if (string.IsNullOrWhiteSpace(token) || token.Length < 32)
-    throw new InvalidOperationException("Set PROJECTB_API_TOKEN to a secret of at least 32 characters before starting the API.");
-
-var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
-if (string.IsNullOrWhiteSpace(expectedServerId))
-    throw new InvalidOperationException("Set PROJECTB_SERVER_ID before starting the API.");
-if (expectedServerId.Length > 80)
-    throw new InvalidOperationException("PROJECTB_SERVER_ID must be at most 80 characters.");
+var securityOptions = ApiSecurityOptions.FromEnvironment();
+var expectedServerId = securityOptions.ServerId;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
+builder.Services.AddSingleton(securityOptions);
 builder.Services.AddSingleton(new SqliteTelemetryDatabase());
 builder.Services.AddSingleton<SnapshotStore>(services =>
     new SnapshotStore(services.GetRequiredService<SqliteTelemetryDatabase>(), expectedServerId));
@@ -33,57 +24,7 @@ builder.Services.AddSignalR(options =>
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 
 var app = builder.Build();
-var expectedToken = Encoding.UTF8.GetBytes(token);
-
-// Apply retention and rebuild the in-memory detection window from persisted server events.
-// Signal IDs are stored idempotently, preserving saved operator reviews.
-var database = app.Services.GetRequiredService<SqliteTelemetryDatabase>();
-var startupCleanup = database.ApplyRetention();
-app.Logger.LogInformation(
-    "Project B SQLite database ready. Startup retention deleted snapshots={Snapshots}, events={Events}, detections={Detections}, audit={Audit}.",
-    startupCleanup.SnapshotsDeleted,
-    startupCleanup.EventsDeleted,
-    startupCleanup.DetectionsDeleted,
-    startupCleanup.AuditEntriesDeleted);
-var detectionEngine = app.Services.GetRequiredService<DetectionEngine>();
-var detectionStore = app.Services.GetRequiredService<DetectionStore>();
-var recoveredSignals = detectionEngine.Evaluate(
-    app.Services.GetRequiredService<EventStore>().GetDetectionWarmupEvents(expectedServerId));
-var recoveredCount = detectionStore.AddRange(recoveredSignals).Count;
-if (recoveredCount > 0)
-    app.Logger.LogInformation("Reconstructed {SignalCount} missing detection signals from persisted match events.", recoveredCount);
-
-app.Use(async (context, next) =>
-{
-    var isProtectedRoute =
-        context.Request.Path.StartsWithSegments("/api") ||
-        context.Request.Path.StartsWithSegments("/hubs/telemetry");
-
-    if (isProtectedRoute)
-    {
-        var remoteAddress = context.Connection.RemoteIpAddress;
-        if (!context.Request.IsHttps && remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
-        {
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { error = "https_required_for_remote_api_requests" });
-            return;
-        }
-
-        var header = context.Request.Headers["Authorization"].ToString();
-        var supplied = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : string.Empty;
-        var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
-        var valid = suppliedBytes.Length == expectedToken.Length &&
-                    CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedToken);
-        if (!valid)
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new { error = "unauthorized" });
-            return;
-        }
-    }
-
-    await next();
-});
+app.UseMiddleware<ProjectBApiSecurityMiddleware>();
 
 app.MapGet("/health", (SqliteTelemetryDatabase store) => Results.Ok(new
 {

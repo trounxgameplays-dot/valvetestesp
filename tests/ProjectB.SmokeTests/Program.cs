@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using ProjectB.Contracts;
 using ProjectB.Telemetry.Api;
@@ -6,6 +7,26 @@ static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
 }
+
+const signingSecret = "projectb-smoke-test-signing-secret-32chars";
+var signedBody = Encoding.UTF8.GetBytes("{\"serverId\":\"private-test-server\",\"tick\":100}");
+var signedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+const signedNonce = "0123456789abcdef0123456789abcdef";
+var validSignature = RequestSigning.CreateSignature(
+    signingSecret, signedAt, signedNonce, "POST", "/api/v1/snapshot",
+    "private-test-server", signedBody);
+Assert(RequestSigning.VerifySignature(
+    signingSecret, signedAt, signedNonce, "POST", "/api/v1/snapshot",
+    "private-test-server", signedBody, validSignature),
+    "A valid server HMAC signature must verify.");
+Assert(!RequestSigning.VerifySignature(
+    signingSecret, signedAt, signedNonce, "POST", "/api/v1/snapshot",
+    "private-test-server", Encoding.UTF8.GetBytes("{}"), validSignature),
+    "Changing the signed request body must invalidate its HMAC signature.");
+Assert(!RequestSigning.VerifySignature(
+    signingSecret, signedAt, signedNonce, "POST", "/api/v1/events/batch",
+    "private-test-server", signedBody, validSignature),
+    "Changing the signed request path must invalidate its HMAC signature.");
 
 var validPlayer = new PlayerSnapshot
 {
@@ -533,4 +554,23 @@ Assert(csvExport.Contains("eventId", StringComparison.Ordinal) &&
        csvExport.Contains("event-0001", StringComparison.Ordinal),
     "CSV export must include a header and the persisted event identifiers.");
 
-Console.WriteLine("Project B SQLite persistence, audit, review, export and retention tests passed.");
+var nonceNow = DateTimeOffset.UtcNow;
+const string persistedNonce = "abcdef0123456789abcdef0123456789";
+Assert(reopenedDatabase.TryRegisterRequestNonce(
+    "private-test-server", persistedNonce, nonceNow.AddMinutes(3), nonceNow),
+    "A fresh signed-request nonce must be accepted once.");
+var reopenedNonceDatabase = new SqliteTelemetryDatabase(databasePath, testRetention);
+Assert(!reopenedNonceDatabase.TryRegisterRequestNonce(
+    "private-test-server", persistedNonce, nonceNow.AddMinutes(3), nonceNow),
+    "A request nonce must remain rejected after reopening SQLite.");
+
+var simulatedPast = nonceNow.AddMinutes(-5);
+const string expiredNonce = "expirednonce0123456789abcdef01234";
+Assert(reopenedNonceDatabase.TryRegisterRequestNonce(
+    "private-test-server", expiredNonce, simulatedPast.AddMinutes(2), simulatedPast),
+    "An expired-nonce test fixture should be inserted.");
+Assert(reopenedNonceDatabase.TryRegisterRequestNonce(
+    "private-test-server", expiredNonce, nonceNow.AddMinutes(3), nonceNow),
+    "Expired replay records must be pruned so nonce storage stays bounded.");
+
+Console.WriteLine("Project B HMAC signing, replay protection, SQLite persistence, audit, review, export and retention tests passed.");

@@ -162,7 +162,17 @@ public sealed class SqliteTelemetryDatabase
                 CREATE INDEX IF NOT EXISTS ix_audit_server_time
                     ON audit_log(server_id, occurred_at_utc DESC, id DESC);
 
-                PRAGMA user_version = 1;
+                CREATE TABLE IF NOT EXISTS request_nonces (
+                    server_id TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    expires_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (server_id, nonce)
+                );
+
+                CREATE INDEX IF NOT EXISTS ix_request_nonces_expiry
+                    ON request_nonces(expires_at_utc);
+
+                PRAGMA user_version = 2;
                 """;
             command.ExecuteNonQuery();
         }
@@ -575,6 +585,42 @@ public sealed class SqliteTelemetryDatabase
             });
         }
         return result;
+    }
+
+    public bool TryRegisterRequestNonce(
+        string serverId,
+        string nonce,
+        DateTimeOffset expiresAtUtc,
+        DateTimeOffset nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(serverId) ||
+            string.IsNullOrWhiteSpace(nonce) ||
+            expiresAtUtc <= nowUtc)
+            return false;
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        using (var cleanup = connection.CreateCommand())
+        {
+            cleanup.Transaction = transaction;
+            cleanup.CommandText = "DELETE FROM request_nonces WHERE expires_at_utc <= $now;";
+            cleanup.Parameters.AddWithValue("$now", FormatUtc(nowUtc));
+            cleanup.ExecuteNonQuery();
+        }
+
+        using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT OR IGNORE INTO request_nonces(server_id, nonce, expires_at_utc)
+            VALUES($server, $nonce, $expires);
+            """;
+        insert.Parameters.AddWithValue("$server", serverId);
+        insert.Parameters.AddWithValue("$nonce", nonce);
+        insert.Parameters.AddWithValue("$expires", FormatUtc(expiresAtUtc));
+        var inserted = insert.ExecuteNonQuery() == 1;
+        transaction.Commit();
+        return inserted;
     }
 
     public void RecordOperatorAction(string serverId, string action, string actor, string? subjectId, object details)
