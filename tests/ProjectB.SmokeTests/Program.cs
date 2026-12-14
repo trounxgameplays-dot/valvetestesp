@@ -83,4 +83,28 @@ var nullEntry = new MatchSnapshot
 Assert(SnapshotValidator.Validate(nullEntry).Any(e => e.Contains("null entries", StringComparison.Ordinal)),
     "Null player entries must be rejected without throwing.");
 
-Console.WriteLine("Project B contract smoke tests passed.");
+var calibration = new MapCalibration
+{
+    MinWorldX = -100,
+    MaxWorldX = 100,
+    MinWorldY = -50,
+    MaxWorldY = 50,
+    YawOffsetDegrees = 90
+};
+Assert(calibration.IsValid, "A valid map calibration should be accepted.");
+Assert(calibration.TryTransform(-100, -50, 0, out var x1, out var y1, out var yaw1),
+    "The minimum world corner should transform.");
+Assert(Math.Abs(x1) < 0.000001 && Math.Abs(y1 - 1) < 0.000001 && Math.Abs(yaw1 - 90) < 0.000001,
+    "Map minimum corner and yaw offset should use the desktop canvas convention.");
+Assert(calibration.TryTransform(0, 0, 90, out var x2, out var y2, out var yaw2),
+    "The map centre should transform.");
+Assert(Math.Abs(x2 - 0.5) < 0.000001 && Math.Abs(y2 - 0.5) < 0.000001 && Math.Abs(yaw2) < 0.000001,
+    "The map centre and yaw inversion should be correct.");
+Assert(calibration.TryTransform(100, 50, 0, out var x3, out var y3, out _),
+    "The maximum world corner should transform.");
+Assert(Math.Abs(x3 - 1) < 0.000001 && Math.Abs(y3) < 0.000001,
+    "The maximum corner should map to the opposite canvas corner.");
+Assert(!calibration.TryTransform(101, 0, 0, out _, out _, out _),
+    "Coordinates outside real map bounds must be rejected.");
+
+Console.WriteLine("Project B contract and map-calibration smoke tests passed.");
