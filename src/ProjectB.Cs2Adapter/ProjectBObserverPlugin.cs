@@ -246,7 +246,12 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
         try
         {
-            _config!.Maps[session.MapName] = calibration;
+            var existingMapKey = _config!.Maps.Keys.FirstOrDefault(
+                key => string.Equals(key, session.MapName, StringComparison.OrdinalIgnoreCase));
+            if (existingMapKey is not null)
+                _config.Maps.Remove(existingMapKey);
+
+            _config.Maps[session.MapName] = calibration;
             PersistConfig();
             _calibrationSession = null;
 
@@ -305,12 +310,17 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
         var temporaryPath = _configPath + ".tmp";
         var json = JsonSerializer.Serialize(_config, JsonOptions);
-        File.WriteAllText(temporaryPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        if (File.Exists(_configPath))
-            File.Replace(temporaryPath, _configPath, null);
-        else
-            File.Move(temporaryPath, _configPath);
+        try
+        {
+            File.WriteAllText(temporaryPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temporaryPath, _configPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
     }
 
     private void LogCalibrationSessionStatus()
