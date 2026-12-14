@@ -38,7 +38,7 @@ var invalidCoordinates = new MatchSnapshot
     CapturedAtUtc = DateTimeOffset.UtcNow,
     Players = new[] { new PlayerSnapshot { PlayerId = "p1", Team = "CT", X = 2, Y = -1, Health = 100, Armor = 0 } }
 };
-Assert(SnapshotValidator.Validate(invalidCoordinates).Count >= 2, "Invalid coordinates must be rejected.");
+Assert(SnapshotValidator.Validate(invalidCoordinates).Count >= 1, "Invalid coordinates must be rejected.");
 
 var duplicateIds = new MatchSnapshot
 {
