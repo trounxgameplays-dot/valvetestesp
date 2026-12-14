@@ -9,7 +9,7 @@
 ## Regras da execução
 
 - Cada comando é uma etapa verificável; só marcar como concluído depois de obter evidência.
-- Preservar main, o GSI Logitech (porta 5000), o GSI Project B (5105), o feed local (5106) e a API (5098).
+- Preservar main, o GSI Logitech (porta 5000), o GSI Project B (5105), o feed ESP (5106; loopback local ou interface privada/VPN com allowlist) e a API (5098).
 - A inspeção de client.dll nesta cadeia é estática: cabeçalho PE, arquitetura, seções, imports, exports, versão e hash.
 - O overlay permanece externo. O feed de alvos usa bots e jogadores humanos cuja visibilidade seja confirmada pelo servidor nas três regiões do corpo.
 - Nenhuma etapa instala código no cliente, altera memória de processo, injeta DLL, instala driver ou envia coordenadas humanas ocluídas.
@@ -82,7 +82,7 @@
 | 47 | Testar Bot ESP em 5106 | Snapshot autenticado recebido. |
 | 48 | Testar token do feed inválido | Snapshot rejeitado e evento de diagnóstico. |
 | 49 | Medir freshness do snapshot | Idade do último pacote e estado stale. |
-| 50 | Confirmar isolamento de interfaces | Bind em loopback; nenhuma porta LAN aberta. |
+| 50 | Confirmar isolamento de interfaces | Local: loopback. Remoto: IP privado/VPN específico + IP de origem do servidor autorizado; nenhuma exposição pública. |
 
 ## Comandos 51–60 — geometria e dados de entidades
 
