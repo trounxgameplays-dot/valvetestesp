@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.SignalR;
 using ProjectB.Contracts;
 using ProjectB.Telemetry.Api;
 
@@ -9,12 +10,20 @@ if (string.IsNullOrWhiteSpace(token) || token.Length < 32)
     throw new InvalidOperationException("Set PROJECTB_API_TOKEN to a secret of at least 32 characters before starting the API.");
 
 var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
-if (!string.IsNullOrWhiteSpace(expectedServerId) && expectedServerId.Length > 80)
+if (string.IsNullOrWhiteSpace(expectedServerId))
+    throw new InvalidOperationException("Set PROJECTB_SERVER_ID before starting the API.");
+if (expectedServerId.Length > 80)
     throw new InvalidOperationException("PROJECTB_SERVER_ID must be at most 80 characters.");
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
 builder.Services.AddSingleton<SnapshotStore>();
+builder.Services.AddSignalR(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(10);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(35);
+    options.HandshakeTimeout = TimeSpan.FromSeconds(15);
+});
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 
 var app = builder.Build();
@@ -22,7 +31,11 @@ var expectedToken = Encoding.UTF8.GetBytes(token);
 
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api"))
+    var isProtectedRoute =
+        context.Request.Path.StartsWithSegments("/api") ||
+        context.Request.Path.StartsWithSegments("/hubs/telemetry");
+
+    if (isProtectedRoute)
     {
         var remoteAddress = context.Connection.RemoteIpAddress;
         if (!context.Request.IsHttps && remoteAddress is not null && !IPAddress.IsLoopback(remoteAddress))
@@ -35,7 +48,8 @@ app.Use(async (context, next) =>
         var header = context.Request.Headers["Authorization"].ToString();
         var supplied = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : string.Empty;
         var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
-        var valid = suppliedBytes.Length == expectedToken.Length && CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedToken);
+        var valid = suppliedBytes.Length == expectedToken.Length &&
+                    CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedToken);
         if (!valid)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -43,6 +57,7 @@ app.Use(async (context, next) =>
             return;
         }
     }
+
     await next();
 });
 
@@ -51,7 +66,10 @@ app.MapGet("/health", () => Results.Ok(new
     status = "ok",
     service = "ProjectB.Telemetry.Api",
     contractVersion = 1,
-    serverIdConfigured = !string.IsNullOrWhiteSpace(expectedServerId)
+    serverIdConfigured = true,
+    transport = "SignalR",
+    heartbeatSeconds = 10,
+    clientTimeoutSeconds = 35
 }));
 
 app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
@@ -60,13 +78,27 @@ app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
     return snapshot is null ? Results.NoContent() : Results.Ok(snapshot);
 });
 
-app.MapPost("/api/v1/snapshot", (MatchSnapshot snapshot, HttpRequest request, SnapshotStore store) =>
+app.MapPost("/api/v1/snapshot", PublishSnapshotAsync);
+app.MapHub<TelemetryHub>("/hubs/telemetry");
+
+app.Run();
+
+static async Task<IResult> PublishSnapshotAsync(
+    MatchSnapshot snapshot,
+    HttpRequest request,
+    SnapshotStore store,
+    IHubContext<TelemetryHub> hub,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken)
 {
+    var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
     if (string.IsNullOrWhiteSpace(expectedServerId))
+    {
         return Results.Problem(
             title: "Server identity is not configured.",
             detail: "Set PROJECTB_SERVER_ID on the API host before accepting server telemetry.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 
     var headerServerId = request.Headers["X-ProjectB-ServerId"].ToString();
     if (!string.Equals(headerServerId, expectedServerId, StringComparison.Ordinal) ||
@@ -77,9 +109,31 @@ app.MapPost("/api/v1/snapshot", (MatchSnapshot snapshot, HttpRequest request, Sn
 
     var errors = SnapshotValidator.Validate(snapshot);
     if (errors.Count > 0)
-        return Results.ValidationProblem(errors.GroupBy(e => "snapshot").ToDictionary(g => g.Key, g => g.ToArray()));
-    if (!store.TryPublish(snapshot, out var conflict)) return Results.Conflict(new { error = conflict });
-    return Results.Accepted("/api/v1/snapshot", new { accepted = true, snapshot.MatchId, snapshot.Tick, players = snapshot.Players.Count });
-});
+    {
+        return Results.ValidationProblem(
+            errors.GroupBy(e => "snapshot").ToDictionary(g => g.Key, g => g.ToArray()));
+    }
 
-app.Run();
+    if (!store.TryPublish(snapshot, out var conflict))
+        return Results.Conflict(new { error = conflict });
+
+    try
+    {
+        await hub.Clients
+            .Group(TelemetryHub.GroupName(snapshot.ServerId))
+            .SendAsync(TelemetryHub.SnapshotEvent, snapshot, cancellationToken);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+        throw;
+    }
+    catch (Exception exception)
+    {
+        // A transient client transport failure must not reject a snapshot already accepted by the store.
+        logger.LogWarning(exception, "Snapshot {MatchId}/{Tick} was stored, but the live SignalR broadcast failed.", snapshot.MatchId, snapshot.Tick);
+    }
+
+    return Results.Accepted(
+        "/api/v1/snapshot",
+        new { accepted = true, snapshot.MatchId, snapshot.Tick, players = snapshot.Players.Count });
+}
