@@ -9,10 +9,11 @@ namespace ProjectB.Overlay;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyToggle = 1, HotkeyQuit = 2, WmHotkey = 0x0312;
+    private const int HotkeyToggle = 1, HotkeyQuit = 2, HotkeyEspLab = 3, WmHotkey = 0x0312;
     private const uint ModControl = 0x0002, ModShift = 0x0004;
-    private const int VkO = 0x4F, VkQ = 0x51;
+    private const int VkO = 0x4F, VkQ = 0x51, VkE = 0x45;
     private HwndSource? _source;
+    private EspLabWindow? _espLabWindow;
     private GsiHttpReceiver? _receiver;
     private readonly GsiStateAccumulator _accumulator = new();
     private readonly DispatcherTimer _freshnessTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -44,6 +45,8 @@ public partial class MainWindow : Window
             App.Log($"Toggle hotkey registered={toggleOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
             var quitOk = RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
             App.Log($"Quit hotkey registered={quitOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+            var espOk = RegisterHotKey(handle, HotkeyEspLab, ModControl | ModShift, VkE);
+            App.Log($"ESP Lab hotkey registered={espOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
 
             try
             {
@@ -126,6 +129,11 @@ public partial class MainWindow : Window
     {
         App.Log("MainWindow closed.");
         _freshnessTimer.Stop();
+        if (_espLabWindow is not null)
+        {
+            _espLabWindow.Close();
+            _espLabWindow = null;
+        }
         if (_receiver is not null)
         {
             try { await _receiver.DisposeAsync(); }
@@ -136,6 +144,7 @@ public partial class MainWindow : Window
         {
             UnregisterHotKey(handle, HotkeyToggle);
             UnregisterHotKey(handle, HotkeyQuit);
+            UnregisterHotKey(handle, HotkeyEspLab);
         }
         _source?.RemoveHook(WindowProc);
         _source = null;
@@ -208,6 +217,11 @@ public partial class MainWindow : Window
                 else Show();
                 handled = true;
             }
+            else if (id == HotkeyEspLab)
+            {
+                ToggleEspLabWindow();
+                handled = true;
+            }
             else if (id == HotkeyQuit)
             {
                 Application.Current.Shutdown();
@@ -215,6 +229,38 @@ public partial class MainWindow : Window
             }
         }
         return IntPtr.Zero;
+    }
+
+    private void ToggleEspLabWindow()
+    {
+        try
+        {
+            if (_espLabWindow is null)
+            {
+                _espLabWindow = new EspLabWindow();
+                _espLabWindow.Closed += (_, _) => _espLabWindow = null;
+                _espLabWindow.Show();
+                App.Log("ESP Lab window opened.");
+                return;
+            }
+
+            if (_espLabWindow.IsVisible)
+            {
+                _espLabWindow.Hide();
+                App.Log("ESP Lab window hidden.");
+            }
+            else
+            {
+                _espLabWindow.Show();
+                _espLabWindow.Activate();
+                App.Log("ESP Lab window shown.");
+            }
+        }
+        catch (Exception exception)
+        {
+            App.Log($"ESP Lab window failed: {exception}");
+            SetReceiverError($"FALHA AO ABRIR ESP LAB: {exception.Message}");
+        }
     }
 
     private static void ApplyClickThroughStyle(IntPtr hwnd)
