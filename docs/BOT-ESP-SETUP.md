@@ -6,11 +6,10 @@ A versão 0.13.0 usa uma camada externa de caixas 2D alimentada pelo servidor de
 
 O servidor CounterStrikeSharp envia um pacote separado que contém:
 - a câmera de uma única pessoa humana, identificada pelo SteamID vindo do GSI local;
-- bots vivos do time adversário;
-- jogadores humanos vivos do time adversário somente quando três traços do servidor (cabeça, tronco e parte inferior do corpo) confirmam linha de visão até o próprio jogador;
+- bots vivos e jogadores humanos vivos do time adversário somente quando três traces do servidor (cabeça, tronco e parte inferior do corpo) confirmam linha de visão até o próprio alvo;
 - posição mundial, limites de colisão, nome, time e vida dos alvos aceitos.
 
-O filtro de visibilidade roda no servidor antes de qualquer coordenada humana ser enviada ao overlay. Se um obstáculo bloquear qualquer uma das três amostras, o jogador humano não entra no pacote. Em mapas abertos, os jogadores adversários que estejam no campo de visão podem receber caixas normalmente. O HUD GSI continua separado e exibe os dados do jogador local.
+O filtro de visibilidade roda no servidor antes de qualquer coordenada de alvo ser enviada ao overlay. Se um obstáculo bloquear qualquer uma das três amostras, o bot ou jogador humano não entra no pacote. Em mapas abertos, os jogadores adversários que estejam no campo de visão podem receber caixas normalmente. O HUD GSI continua separado e exibe os dados do jogador local.
 
 O overlay projeta os oito cantos do volume de colisão na tela, usando a posição/orientação/FOV da câmera recebida do servidor. O servidor atualiza os alvos no intervalo configurado (padrão de 100 ms); a janela WPF redesenha a cada 33 ms.
 
@@ -91,8 +90,8 @@ Atalhos:
 
 - O receiver do overlay faz bind apenas em loopback.
 - O token do feed é aleatório e validado em comparação de tempo constante.
-- A rota ESP aceita bots e jogadores adversários vivos; IDs de jogador humano são aceitos somente com `lineOfSightConfirmed=true` no contrato e após os três traços do servidor.
-- O adaptador só adiciona bots ao array `EnemyBots`; jogadores humanos ficam em `VisibleEnemyPlayers` e só entram após confirmação de linha de visão pelo servidor.
+- A rota ESP aceita somente bots e jogadores adversários vivos com `lineOfSightConfirmed=true` no contrato e após os três traços do servidor.
+- O adaptador separa bots no array `EnemyBots` e humanos em `VisibleEnemyPlayers`; ambos entram somente após confirmação de linha de visão pelo servidor.
 - O observador humano é usado somente como câmera e identidade; seus dados não entram na lista de alvos.
 - Não há leitura/escrita de memória do cliente, injeção de DLL, driver, captura de pacotes ou captura de tela.
 - Esta primeira entrega não suporta servidor remoto. Um endpoint remoto exigiria um relay separado, autenticação e transporte protegido; não altere o bind local para `0.0.0.0`.
