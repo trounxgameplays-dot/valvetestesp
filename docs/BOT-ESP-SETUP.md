@@ -1,6 +1,6 @@
 # Project B — instalação e conexão do ESP de teste
 
-## O que a versão 0.13.0 faz
+## O que a versão 0.14.0 faz
 
 O Project B possui dois canais independentes:
 
