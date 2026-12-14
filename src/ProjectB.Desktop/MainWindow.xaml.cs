@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -8,6 +10,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -31,8 +35,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly string _baseUrl = Environment.GetEnvironmentVariable("PROJECTB_API_URL") ?? "http://127.0.0.1:5098/";
     private readonly string _serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
+    private readonly string _mapsDirectory = Path.GetFullPath(Environment.GetEnvironmentVariable("PROJECTB_MAPS_DIR") ?? Path.Combine(AppContext.BaseDirectory, "maps"));
     private ICollectionView? _playersView;
     private MatchSnapshot? _lastSnapshot;
+    private BitmapSource? _mapImage;
+    private string? _loadedMapName;
     private string? _selectedPlayerId;
     private HubConnection? _hubConnection;
     private CancellationTokenSource? _transportCts;
@@ -46,6 +53,14 @@ public partial class MainWindow : Window
         _playersView = CollectionViewSource.GetDefaultView(_players);
         _playersView.Filter = FilterPlayer;
         PlayersList.ItemsSource = _playersView;
+        MapCanvas.MouseLeftButtonDown += MapCanvas_MouseLeftButtonDown;
+
+        var configuredMapName = Environment.GetEnvironmentVariable("PROJECTB_MAP_NAME");
+        if (!string.IsNullOrWhiteSpace(configuredMapName))
+        {
+            LoadMapImage(configuredMapName.Trim());
+            MapMeta.Text = $"{configuredMapName.Trim()}   /   MAP CALIBRATION MODE";
+        }
 
         var token = Environment.GetEnvironmentVariable("PROJECTB_API_TOKEN");
         if (!string.IsNullOrWhiteSpace(token))
@@ -336,6 +351,7 @@ public partial class MainWindow : Window
     private void UpdateSnapshot(MatchSnapshot snapshot)
     {
         _lastSnapshot = snapshot;
+        LoadMapImage(snapshot.MapName);
         MapMeta.Text = $"{snapshot.MapName}   /   MATCH {snapshot.MatchId}";
         TickText.Text = $"TICK {snapshot.Tick:N0}";
         ServerMeta.Text = $"SERVER {snapshot.ServerId}";
@@ -447,10 +463,11 @@ public partial class MainWindow : Window
         var height = MapCanvas.ActualHeight;
         if (width < 20 || height < 20 || _lastSnapshot is null) return;
 
+        var mapRect = GetMapContentRect(width, height);
         foreach (var player in _lastSnapshot.Players)
         {
-            var x = 14 + player.X * Math.Max(1, width - 36);
-            var y = 14 + (1 - player.Y) * Math.Max(1, height - 36);
+            var x = mapRect.Left + player.X * mapRect.Width;
+            var y = mapRect.Top + player.Y * mapRect.Height;
             var teamColor = TeamBrush(player.Team);
             var opacity = player.IsAlive ? 1.0 : 0.42;
             var isSelected = string.Equals(_selectedPlayerId, player.PlayerId, StringComparison.Ordinal);
@@ -502,6 +519,129 @@ public partial class MainWindow : Window
             Canvas.SetTop(label, y - 8);
             MapCanvas.Children.Add(label);
         }
+    }
+
+
+    private void LoadMapImage(string mapName)
+    {
+        if (string.Equals(_loadedMapName, mapName, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _loadedMapName = mapName;
+        _mapImage = null;
+        CalibrationModeCheckBox.IsChecked = false;
+        CalibrationModeCheckBox.IsEnabled = false;
+        MapCanvas.Background = (Brush)FindResource("MapGridBrush");
+
+        if (string.IsNullOrWhiteSpace(mapName) ||
+            !string.Equals(Path.GetFileName(mapName), mapName, StringComparison.Ordinal) ||
+            mapName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            CalibrationModeCheckBox.ToolTip = "Map image name is invalid.";
+            return;
+        }
+
+        var imagePath = new[] { ".png", ".jpg", ".jpeg" }
+            .Select(extension => Path.Combine(_mapsDirectory, mapName + extension))
+            .FirstOrDefault(File.Exists);
+
+        if (imagePath is null)
+        {
+            CalibrationModeCheckBox.ToolTip =
+                $"Copy the real map image to {_mapsDirectory} as {mapName}.png (or .jpg), then restart the desktop.";
+            return;
+        }
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            image.UriSource = new Uri(imagePath, UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+
+            _mapImage = image;
+            MapCanvas.Background = new ImageBrush(image)
+            {
+                Stretch = Stretch.Uniform,
+                AlignmentX = AlignmentX.Center,
+                AlignmentY = AlignmentY.Center,
+                Opacity = 0.88
+            };
+            CalibrationModeCheckBox.IsEnabled = true;
+            CalibrationModeCheckBox.ToolTip =
+                "Enable this mode and click a landmark on the map. The command with its normalized coordinates is copied to the clipboard.";
+        }
+        catch (Exception exception)
+        {
+            _mapImage = null;
+            MapCanvas.Background = (Brush)FindResource("MapGridBrush");
+            CalibrationModeCheckBox.ToolTip = $"Could not load the local map image: {exception.Message}";
+        }
+
+        DrawPlayers();
+    }
+
+    private Rect GetMapContentRect(double width, double height)
+    {
+        if (_mapImage is null || _mapImage.PixelWidth <= 0 || _mapImage.PixelHeight <= 0 ||
+            width <= 0 || height <= 0)
+        {
+            return new Rect(0, 0, Math.Max(width, 0), Math.Max(height, 0));
+        }
+
+        var scale = Math.Min(width / _mapImage.PixelWidth, height / _mapImage.PixelHeight);
+        var renderedWidth = _mapImage.PixelWidth * scale;
+        var renderedHeight = _mapImage.PixelHeight * scale;
+
+        return new Rect(
+            (width - renderedWidth) / 2,
+            (height - renderedHeight) / 2,
+            renderedWidth,
+            renderedHeight);
+    }
+
+    private void MapCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (CalibrationModeCheckBox.IsChecked != true)
+            return;
+
+        if (_mapImage is null)
+        {
+            LastUpdateText.Text = "Load a real map image before selecting calibration landmarks.";
+            e.Handled = true;
+            return;
+        }
+
+        var point = e.GetPosition(MapCanvas);
+        var mapRect = GetMapContentRect(MapCanvas.ActualWidth, MapCanvas.ActualHeight);
+        if (mapRect.Width <= 0 || mapRect.Height <= 0 || !mapRect.Contains(point))
+        {
+            LastUpdateText.Text = "Click inside the map image, not in the empty margins.";
+            e.Handled = true;
+            return;
+        }
+
+        var mapX = (point.X - mapRect.Left) / mapRect.Width;
+        var mapY = (point.Y - mapRect.Top) / mapRect.Height;
+        var command = string.Create(
+            CultureInfo.InvariantCulture,
+            $"css_projectb_calibrate_mark {mapX:0.000000} {mapY:0.000000}");
+
+        try
+        {
+            Clipboard.SetText(command);
+            LastUpdateText.Text =
+                $"Copied: {command}. Stand at this same landmark on the authorized CS2 server and run the command as a calibration admin.";
+        }
+        catch (Exception exception)
+        {
+            LastUpdateText.Text = $"Could not copy calibration command: {exception.Message}";
+        }
+
+        e.Handled = true;
     }
 
     private void SetStatus(string text, string hex)
