@@ -1,0 +1,28 @@
+name: Build Windows x64
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore ProjectB.sln
+      - name: Contract smoke tests
+        run: dotnet run --project tests/ProjectB.SmokeTests/ProjectB.SmokeTests.csproj
+      - name: Publish API
+        run: dotnet publish src/ProjectB.Telemetry.Api/ProjectB.Telemetry.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/api
+      - name: Publish desktop
+        run: dotnet publish src/ProjectB.Desktop/ProjectB.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProjectB-Windows-x64
+          path: artifacts/
+          if-no-files-found: error
