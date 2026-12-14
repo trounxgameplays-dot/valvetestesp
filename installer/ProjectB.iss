@@ -1,6 +1,6 @@
 #define MyAppName "Project B"
 #ifndef AppVersion
-  #define AppVersion "0.11.0-rc1"
+  #define AppVersion "0.14.0"
 #endif
 #ifndef SourceRoot
   #define SourceRoot "..\artifacts"
