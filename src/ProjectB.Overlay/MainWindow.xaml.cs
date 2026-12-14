@@ -59,11 +59,11 @@ public partial class MainWindow : Window
             try
             {
                 ApplyClickThroughStyle(handle);
-                App.Log("Click-through style applied.");
+                App.Log("Interactive HUD window styles applied.");
             }
             catch (Exception ex)
             {
-                App.Log($"Click-through style skipped; HUD remains visible: {ex}");
+                App.Log($"Optional HUD window style skipped; HUD remains visible: {ex}");
             }
 
             _botEspToken = BotEspIntegrationInstaller.GetToken();
@@ -378,11 +378,12 @@ public partial class MainWindow : Window
     {
         const int GwlExStyle = -20;
         const long WsExLayered = 0x00080000L;
-        const long WsExTransparent = 0x00000020L;
         const long WsExToolWindow = 0x00000080L;
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        // The compact HUD includes an interactive ESP BOT button. The separate
+        // full-screen BotEspOverlayWindow remains click-through.
         var result = SetWindowLongPtr(hwnd, GwlExStyle,
-            new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
+            new IntPtr(style | WsExLayered | WsExToolWindow));
         var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
         if (result == IntPtr.Zero && error != 0)
             throw new System.ComponentModel.Win32Exception(error);
