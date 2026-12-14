@@ -1,14 +1,14 @@
 # Project B — Server Observer
 
-**Overlay release candidate 0.11.0-rc1** · Windows x64 · .NET 10 · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
+**Overlay 0.12.0** · Windows x64 · .NET 10 · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
 
 Project B is an operator-facing server-observability application. It displays real snapshots and match events sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. It does not attach to, read or write the CS2 client process, inject into the game, install drivers or create an in-game overlay.
 
 ## Release downloads
 
 The GitHub Actions workflow publishes:
-- `ProjectB-Overlay-0.11.0.exe`: self-contained Windows x64 overlay application. Download and open it directly.
-- `ProjectB-Overlay-Package-0.11.0-rc1.zip`: same executable plus quick-start and troubleshooting documentation.
+- `ProjectB-Overlay-0.12.0.exe`: self-contained Windows x64 overlay application. Download and open it directly.
+- `ProjectB-Overlay-Package-0.12.0.zip`: same executable plus quick-start and troubleshooting documentation.
 
 See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
@@ -26,11 +26,11 @@ See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 ## Quick start — overlay only
 
-1. Download `ProjectB-Overlay-0.11.0.exe` and double-click it. No .NET runtime, API, server plugin or terminal command is needed.
+1. Download `ProjectB-Overlay-0.12.0.exe` and double-click it. No .NET runtime, API, server plugin or terminal command is needed.
 2. On first launch the overlay creates its own GSI token and writes a separate `gamestate_integration_projectb.cfg` in your CS2 config folder. Approve the Windows UAC copy prompt if it appears; it copies only the Project B file and leaves Logitech untouched.
 3. Start or restart CS2 so it loads the new GSI config. The HUD should change to **GSI CONECTADO**.
 4. Run CS2 in borderless/windowed mode if the overlay is not visible over exclusive fullscreen.
-5. `Ctrl+Shift+O` hides/shows the HUD; `Ctrl+Shift+Q` closes it.
+5. `Ctrl+Shift+O` hides/shows the HUD; `Ctrl+Shift+E` opens/hides the offline ESP Lab; `Ctrl+Shift+Q` closes the app.
 
 ## Full Project B stack
 
@@ -71,7 +71,7 @@ This location belongs to the Windows account running the API. Keep the folder ou
 
 ## CS2 overlay
 
-The installer creates a desktop shortcut named **Project B CS2 Overlay** and automatically opens it after setup. Start **Project B CS2 Overlay** from the Start menu if you close it. On first launch it creates a separate `gamestate_integration_projectb.cfg` for the game path configured in the app. It uses a random local GSI token and a loopback receiver on `127.0.0.1:5105`; the existing Logitech configuration on port 5000 is left untouched. If Windows blocks writing under Program Files, approve the one-time UAC copy prompt. Start CS2; use Ctrl+Shift+O to hide/show the overlay and Ctrl+Shift+Q to exit. Run CS2 in borderless/windowed mode if a topmost desktop overlay does not appear above exclusive fullscreen. The overlay subscribes to local/currently observed player state only; it does not request allplayers positions or hidden enemy information. Full details: `docs/OVERLAY-COMMANDS-1-3.md`.
+The installer creates a desktop shortcut named **Project B CS2 Overlay** and automatically opens it after setup. Start **Project B CS2 Overlay** from the Start menu if you close it. On first launch it creates a separate `gamestate_integration_projectb.cfg` for the game path configured in the app. It uses a random local GSI token and a loopback receiver on `127.0.0.1:5105`; the existing Logitech configuration on port 5000 is left untouched. If Windows blocks writing under Program Files, approve the one-time UAC copy prompt. Start CS2; use Ctrl+Shift+O to hide/show the overlay and Ctrl+Shift+Q to exit. Run CS2 in borderless/windowed mode if a topmost desktop overlay does not appear above exclusive fullscreen. The overlay subscribes to local/currently observed player state only; it does not request allplayers positions or hidden enemy information. Full details: `docs/OVERLAY-COMMANDS-1-3.md`. The ESP Lab is a separate synthetic 2D training scene and does not receive enemy positions from GSI; see `docs/ESP-LAB.md`.
 
 ## CS2 adapter
 
