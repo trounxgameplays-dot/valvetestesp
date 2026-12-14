@@ -316,7 +316,7 @@ public partial class MainWindow : Window
             }
 
             // The feed must be bound to the same SteamID and nickname currently
-            // identified by the local GSI provider. Only enemyBots crosses this path.
+            // identified by the local GSI provider. Only server-validated bots and line-of-sight-confirmed enemy players cross this path.
             if (string.IsNullOrWhiteSpace(_observerSteamId) ||
                 !string.Equals(snapshot.ObserverSteamId, _observerSteamId, StringComparison.Ordinal) ||
                 !string.Equals(snapshot.ObserverDisplayName, _observerDisplayName, StringComparison.OrdinalIgnoreCase))
@@ -358,21 +358,21 @@ public partial class MainWindow : Window
                 if (_latestBotEspSnapshot is not null)
                     _botEspOverlay.SetSnapshot(_latestBotEspSnapshot);
                 _botEspOverlay.Show();
-                App.Log("Live bot-only ESP overlay opened.");
+                App.Log("Live ESP overlay opened.");
                 return;
             }
 
             if (_botEspOverlay.IsVisible)
             {
                 _botEspOverlay.Hide();
-                App.Log("Live bot-only ESP overlay hidden.");
+                App.Log("Live ESP overlay hidden.");
             }
             else
             {
                 _botEspOverlay.Show();
                 if (_latestBotEspSnapshot is not null)
                     _botEspOverlay.SetSnapshot(_latestBotEspSnapshot);
-                App.Log("Live bot-only ESP overlay shown.");
+                App.Log("Live ESP overlay shown.");
             }
         }
         catch (Exception exception)
