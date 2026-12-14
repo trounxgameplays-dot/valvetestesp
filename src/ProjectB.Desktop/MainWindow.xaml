@@ -175,6 +175,7 @@
                         <StackPanel>
                             <TextBlock Text="DATA PIPELINE" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold"/>
                             <TextBlock Text="Authorized server telemetry" FontSize="10" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="RealtimeText" Text="SIGNALR CONNECTING" FontSize="9" Foreground="#60A5FA" FontWeight="SemiBold" Margin="0,4,0,0"/>
                             <TextBlock x:Name="LastUpdateText" Text="Last update: —" FontSize="9" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Border>
@@ -183,7 +184,7 @@
         </Grid>
         <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="PROJECT B  •  COMMAND 2/10  •  SERVER OPERATOR CONSOLE" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="PROJECT B  •  COMMAND 4/10  •  REALTIME SERVER CONSOLE" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="WINDOWS 11  /  X64" FontSize="9" Foreground="#60A5FA" FontWeight="Bold" VerticalAlignment="Center"/>
         </Grid>
     </Grid>
