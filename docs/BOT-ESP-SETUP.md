@@ -50,36 +50,17 @@ Ele contém:
 - `botEspToken` — token aleatório desta instalação;
 - `botEspCaptureIntervalMs` — padrão de 100 ms.
 
-### 3. Instalar o adaptador no servidor dedicado local
+### 3. Instalar o adaptador e mesclar a configuração
 
-Extraia o ZIP e copie os arquivos da pasta `server-plugin` para a pasta do plugin CounterStrikeSharp:
+No ZIP, abra `scripts\Install-ProjectB-BotEsp.ps1`. Clique com o botão direito e execute com PowerShell, ou abra o script no PowerShell. Ele solicita elevação UAC e abre duas janelas:
 
-```text
-<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\plugins\ProjectB.Cs2Adapter\
-```
+1. Selecione a pasta `plugins` do CounterStrikeSharp no servidor dedicado:
+   `<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\plugins`.
+2. Selecione o arquivo `ProjectBObserver.json` em `<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\configs`. Caso o arquivo ainda não exista, selecione o nome `ProjectBObserver.json` na pasta `configs`; o script cria a configuração Bot ESP mínima.
 
-Mantenha juntos, no mínimo:
-- `ProjectB.Cs2Adapter.dll`
-- `ProjectB.Contracts.dll`
-- `ProjectB.Cs2Adapter.deps.json` (quando presente no pacote)
+O instalador copia `ProjectB.Cs2Adapter.dll` e `ProjectB.Contracts.dll` para `ProjectB.Cs2Adapter`, preserva os outros campos do JSON e cria um backup datado antes de alterar um arquivo existente. Não substitui bibliotecas do CounterStrikeSharp.
 
-Não substitua as bibliotecas do próprio CounterStrikeSharp.
-
-### 4. Mesclar a configuração BOT ESP no servidor
-
-O arquivo ativo costuma estar em:
-
-```text
-<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\configs\ProjectBObserver.json
-```
-
-No ZIP existe o script `Merge-ProjectB-BotEspConfig.ps1`. Execute-o no mesmo Windows que hospeda o servidor e selecione o `ProjectBObserver.json` do servidor dedicado.
-
-O script:
-- lê o arquivo de configuração gerado pelo overlay;
-- cria uma cópia de segurança do JSON do servidor;
-- mescla somente os cinco campos Bot ESP;
-- preserva os demais campos, segredos, mapas e calibrações existentes.
+O arquivo `Merge-ProjectB-BotEspConfig.ps1` permanece no pacote como alternativa quando o plugin já foi copiado.
 
 Se ainda não existir configuração, use `server-config/ProjectBObserver.BotEspOnly.example.json` como ponto de partida e preencha `serverId` e `matchId`.
 
