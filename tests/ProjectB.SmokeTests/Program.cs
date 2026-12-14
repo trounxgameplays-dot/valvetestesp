@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ProjectB.Contracts;
 
 static void Assert(bool condition, string message)
@@ -121,6 +122,15 @@ Assert(Math.Abs(affineX - 0.50) < 0.000001 && Math.Abs(affineY - 0.50) < 0.00000
     "The fitted transform should recover the center map-image point.");
 Assert(Math.Abs(affineYaw - 352.8749836510982) < 0.0001,
     "The affine transform should convert direction vectors using the fitted map orientation.");
+Assert(affineCalibration.ReferencePoints is { Length: 5 },
+    "The measured world/map landmark pairs must be retained for auditing.");
+var calibrationJson = JsonSerializer.Serialize(affineCalibration);
+var reloadedCalibration = JsonSerializer.Deserialize<MapCalibration>(calibrationJson);
+Assert(reloadedCalibration is not null && reloadedCalibration.IsValid &&
+       reloadedCalibration.ReferencePoints is { Length: 5 },
+    "The fitted transform and its real reference-pair metadata must survive JSON persistence.");
+Assert(!affineCalibration.TryTransform(1000, 0, 0, out _, out _, out _),
+    "Positions outside the calibrated map image must be rejected rather than clamped.");
 
 var tooFewPoints = measuredPoints.Take(3).ToArray();
 Assert(!MapCalibrationFitter.TryFit(tooFewPoints, out _, out _),
