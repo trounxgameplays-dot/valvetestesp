@@ -6,5 +6,10 @@
   "matchId": "scrim-2026-12-14",
   "captureIntervalMs": 500,
   "allowLiveMatchTelemetry": false,
+  "enableBotEsp": false,
+  "botEspObserverSteamId": "",
+  "botEspEndpoint": "http://127.0.0.1:5106/",
+  "botEspToken": "",
+  "botEspCaptureIntervalMs": 100,
   "maps": {}
 }
