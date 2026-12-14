@@ -27,7 +27,7 @@ Data da revisão: 14/12/2026
 | Componente | Porta | Função |
 |---|---:|---|
 | GSI do Project B | 5105 | Estado e identidade do jogador local |
-| Bot ESP receiver | 5106 | Recebe snapshots do feed Bot ESP |
+| Bot ESP receiver | 5106 | Recebe snapshots autenticados; loopback local ou IPv4 privado/VPN com allowlist de origem |
 | Project B Telemetry API | 5098 | Armazena/expõe telemetria administrativa e eventos |
 
 O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo.
@@ -46,6 +46,7 @@ O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo
 1. Preservar a configuração Logitech e o GSI funcional.
 2. Não executar mudanças de Registro ou permissões globais sem necessidade comprovada.
 3. Manter o overlay de teste ligado a bots e jogadores humanos somente quando o servidor confirmar linha de visão para o observador.
+4. Para rede remota, usar somente IP privado/VPN específico, allowlist do IP de origem do servidor e túnel criptografado; nunca abrir o receiver à internet.
 4. Manter a telemetria administrativa dos participantes em canal próprio; não enviar coordenadas de jogadores humanos ocultos ao overlay de jogo.
 5. Alimentar o overlay por telemetria autenticada, não por leitura/injeção no processo do cliente.
 6. Registrar métricas de frescor, atraso, perda de pacotes, reconexão e validade do mapa.
