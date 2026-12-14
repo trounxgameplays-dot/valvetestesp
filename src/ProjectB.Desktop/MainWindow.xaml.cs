@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -10,19 +9,33 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.AspNetCore.SignalR.Client;
 using ProjectB.Contracts;
 
 namespace ProjectB.Desktop;
 
 public partial class MainWindow : Window
 {
+    private static readonly TimeSpan[] ReconnectDelays =
+    {
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(30)
+    };
+
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly ObservableCollection<PlayerRow> _players = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly string _baseUrl = Environment.GetEnvironmentVariable("PROJECTB_API_URL") ?? "http://127.0.0.1:5098/";
+    private readonly string _serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
     private ICollectionView? _playersView;
     private MatchSnapshot? _lastSnapshot;
     private string? _selectedPlayerId;
+    private HubConnection? _hubConnection;
+    private CancellationTokenSource? _transportCts;
+    private int _reconnectLoopRunning;
     private bool _polling;
 
     public MainWindow()
@@ -40,16 +53,174 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             _timer.Start();
+            await StartRealtimeAsync();
             await PollAsync();
         };
-        Closed += (_, _) =>
+
+        Closed += async (_, _) =>
         {
             _timer.Stop();
+            _transportCts?.Cancel();
+
+            if (_hubConnection is not null)
+            {
+                try
+                {
+                    await _hubConnection.StopAsync();
+                    await _hubConnection.DisposeAsync();
+                }
+                catch (Exception)
+                {
+                    // The window is closing; transport shutdown is best-effort.
+                }
+            }
+
+            _transportCts?.Dispose();
             _http.Dispose();
         };
+
         _timer.Tick += async (_, _) => await PollAsync();
         SizeChanged += (_, _) => DrawPlayers();
         MapCanvas.SizeChanged += (_, _) => DrawPlayers();
+    }
+
+    private async Task StartRealtimeAsync()
+    {
+        var authorization = _http.DefaultRequestHeaders.Authorization;
+        if (authorization is null)
+        {
+            RealtimeText.Text = "SIGNALR OFFLINE · API TOKEN NOT SET";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_serverId))
+        {
+            RealtimeText.Text = "SIGNALR OFFLINE · PROJECTB_SERVER_ID NOT SET";
+            return;
+        }
+
+        try
+        {
+            var hubUrl = new Uri(new Uri(_baseUrl), "hubs/telemetry");
+            var token = authorization.Parameter ?? string.Empty;
+            _transportCts = new CancellationTokenSource();
+
+            _hubConnection = new HubConnectionBuilder()
+                .WithUrl(hubUrl, options =>
+                {
+                    options.Headers["Authorization"] = $"Bearer {token}";
+                    options.Headers["X-ProjectB-ServerId"] = _serverId;
+                })
+                .WithAutomaticReconnect(ReconnectDelays)
+                .WithServerTimeout(TimeSpan.FromSeconds(35))
+                .WithKeepAliveInterval(TimeSpan.FromSeconds(10))
+                .Build();
+
+            _hubConnection.On<MatchSnapshot>("snapshot", snapshot =>
+            {
+                Dispatcher.BeginInvoke(new Action(() => ApplySnapshot(snapshot, "SignalR")));
+            });
+
+            _hubConnection.Reconnecting += error =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    RealtimeText.Text = "SIGNALR RECONNECTING";
+                    if (_lastSnapshot is null)
+                        SetStatus("REALTIME TRANSPORT RECONNECTING", "#F59E0B");
+                }));
+                return Task.CompletedTask;
+            };
+
+            _hubConnection.Reconnected += connectionId =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
+                }));
+                return Task.CompletedTask;
+            };
+
+            _hubConnection.Closed += error =>
+            {
+                if (_transportCts is { IsCancellationRequested: false })
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        RealtimeText.Text = "SIGNALR DISCONNECTED · RETRYING";
+                    }));
+                    StartReconnectLoop();
+                }
+                return Task.CompletedTask;
+            };
+
+            await _hubConnection.StartAsync(_transportCts.Token);
+            RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
+        }
+        catch (Exception)
+        {
+            RealtimeText.Text = "SIGNALR OFFLINE · RETRYING";
+            StartReconnectLoop();
+        }
+    }
+
+    private void StartReconnectLoop()
+    {
+        var connection = _hubConnection;
+        var cancellation = _transportCts;
+        if (connection is null ||
+            cancellation is null ||
+            cancellation.IsCancellationRequested ||
+            Interlocked.CompareExchange(ref _reconnectLoopRunning, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var attempt = 0;
+            try
+            {
+                while (!cancellation.IsCancellationRequested)
+                {
+                    var delay = ReconnectDelays[Math.Min(attempt, ReconnectDelays.Length - 1)];
+                    await Task.Delay(delay, cancellation.Token);
+
+                    if (connection.State != HubConnectionState.Disconnected)
+                        continue;
+
+                    try
+                    {
+                        await connection.StartAsync(cancellation.Token);
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
+                        }));
+                        return;
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            RealtimeText.Text = $"SIGNALR RETRY · NEXT {delay.TotalSeconds:0}s";
+                        }));
+                        attempt++;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Application is closing.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _reconnectLoopRunning, 0);
+            }
+        });
     }
 
     private async Task PollAsync()
@@ -71,6 +242,7 @@ public partial class MainWindow : Window
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
                 SetStatus("AUTHENTICATION FAILED", "#F97316");
+                RealtimeText.Text = "SIGNALR AUTHENTICATION FAILED";
                 LastUpdateText.Text = "The API rejected the configured bearer token.";
                 return;
             }
@@ -79,6 +251,9 @@ public partial class MainWindow : Window
             {
                 ClearSnapshot();
                 SetStatus("API ONLINE · WAITING FOR DATA", "#60A5FA");
+                RealtimeText.Text = _hubConnection?.State == HubConnectionState.Connected
+                    ? "SIGNALR CONNECTED · WAITING FOR SNAPSHOT"
+                    : "HTTP FALLBACK · WAITING FOR SNAPSHOT";
                 LastUpdateText.Text = "API reachable. No snapshot has been published.";
                 return;
             }
@@ -92,23 +267,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var validationErrors = SnapshotValidator.Validate(snapshot);
-            if (validationErrors.Count > 0)
-            {
-                SetStatus("INVALID SERVER SNAPSHOT", "#F97316");
-                LastUpdateText.Text = validationErrors[0];
-                return;
-            }
-
-            if (_lastSnapshot is null ||
-                !string.Equals(_lastSnapshot.MatchId, snapshot.MatchId, StringComparison.Ordinal) ||
-                _lastSnapshot.Tick != snapshot.Tick ||
-                _lastSnapshot.CapturedAtUtc != snapshot.CapturedAtUtc)
-            {
-                UpdateSnapshot(snapshot);
-            }
-
-            UpdateFreshness(snapshot);
+            ApplySnapshot(snapshot, "HTTP fallback");
         }
         catch (Exception ex) when (
             ex is HttpRequestException or
@@ -117,15 +276,59 @@ public partial class MainWindow : Window
             UriFormatException or
             JsonException)
         {
-            SetStatus("API DISCONNECTED", "#F97316");
-            MetricAge.Text = "Offline";
-            LastUpdateText.Text = ex is TaskCanceledException
-                ? "API request timed out."
-                : "Cannot reach the configured telemetry API.";
+            if (_hubConnection?.State == HubConnectionState.Connected)
+            {
+                LastUpdateText.Text = "HTTP fallback unavailable; SignalR stream is still connected.";
+            }
+            else
+            {
+                SetStatus("API DISCONNECTED", "#F97316");
+                MetricAge.Text = "Offline";
+                LastUpdateText.Text = ex is TaskCanceledException
+                    ? "API request timed out."
+                    : "Cannot reach the configured telemetry API.";
+            }
         }
         finally
         {
             _polling = false;
+        }
+    }
+
+    private void ApplySnapshot(MatchSnapshot snapshot, string source)
+    {
+        var validationErrors = SnapshotValidator.Validate(snapshot);
+        if (validationErrors.Count > 0)
+        {
+            SetStatus("INVALID SERVER SNAPSHOT", "#F97316");
+            LastUpdateText.Text = validationErrors[0];
+            return;
+        }
+
+        if (_lastSnapshot is not null &&
+            string.Equals(_lastSnapshot.MatchId, snapshot.MatchId, StringComparison.Ordinal) &&
+            snapshot.Tick < _lastSnapshot.Tick)
+        {
+            return;
+        }
+
+        if (_lastSnapshot is null ||
+            !string.Equals(_lastSnapshot.MatchId, snapshot.MatchId, StringComparison.Ordinal) ||
+            _lastSnapshot.Tick != snapshot.Tick ||
+            _lastSnapshot.CapturedAtUtc != snapshot.CapturedAtUtc)
+        {
+            UpdateSnapshot(snapshot);
+        }
+
+        UpdateFreshness(snapshot);
+
+        if (source == "SignalR")
+        {
+            RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
+        }
+        else if (_hubConnection?.State != HubConnectionState.Connected)
+        {
+            RealtimeText.Text = "HTTP FALLBACK · SIGNALR RECONNECTING";
         }
     }
 
@@ -202,7 +405,6 @@ public partial class MainWindow : Window
         MetricAge.Text = "Waiting";
         DrawPlayers();
     }
-
 
     private bool FilterPlayer(object item)
     {
