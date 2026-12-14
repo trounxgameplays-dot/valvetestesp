@@ -78,11 +78,22 @@ public sealed record BotEspNetworkSettings
     private static bool TryParseIPv4(string? value, out IPAddress address)
     {
         address = IPAddress.None;
-        if (string.IsNullOrWhiteSpace(value) ||
-            !IPAddress.TryParse(value.Trim(), out var parsed) ||
-            parsed.AddressFamily != AddressFamily.InterNetwork ||
-            IPAddress.Any.Equals(parsed) ||
-            IPAddress.Broadcast.Equals(parsed))
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var parts = value.Trim().Split('.');
+        if (parts.Length != 4)
+            return false;
+
+        var bytes = new byte[4];
+        for (var index = 0; index < parts.Length; index++)
+        {
+            if (!byte.TryParse(parts[index], out bytes[index]))
+                return false;
+        }
+
+        var parsed = new IPAddress(bytes);
+        if (IPAddress.Any.Equals(parsed) || IPAddress.Broadcast.Equals(parsed))
             return false;
 
         address = parsed;
