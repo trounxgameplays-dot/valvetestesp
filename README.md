@@ -49,7 +49,7 @@ The API binds to loopback at 127.0.0.1:5098 by default. It refuses to start when
 
 ## CS2 server plugin
 
-Build the repository or download the ProjectB-Windows-x64 workflow artifact. The plugin output is in cs2-adapter/. Install the DLL and dependency metadata in:
+Build the repository or download the ProjectB-Windows-x64 workflow artifact. In cs2-adapter/, copy ProjectB.Cs2Adapter.dll, ProjectB.Contracts.dll and ProjectB.Cs2Adapter.deps.json together into:
 
 `game/csgo/addons/counterstrikesharp/plugins/ProjectB.Cs2Adapter/`
 
