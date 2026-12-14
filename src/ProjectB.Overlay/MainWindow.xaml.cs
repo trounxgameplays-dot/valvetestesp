@@ -581,6 +581,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmHotkey)
+        {
+            switch (wParam.ToInt32())
+            {
+                case HotkeyToggle:
+                    if (IsVisible) Hide();
+                    else Show();
+                    handled = true;
+                    break;
+
+                case HotkeyBotEsp:
+                    ToggleBotEspOverlay();
+                    handled = true;
+                    break;
+
+                case HotkeyQuit:
+                    Application.Current.Shutdown();
+                    handled = true;
+                    break;
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
     private static void ApplyHudWindowStyle(IntPtr hwnd)
     {
         const int GwlExStyle = -20;
