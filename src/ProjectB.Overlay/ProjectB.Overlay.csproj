@@ -7,6 +7,7 @@
     <AssemblyName>ProjectB.Overlay</AssemblyName>
     <RootNamespace>ProjectB.Overlay</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ProjectB.Contracts\ProjectB.Contracts.csproj" />
