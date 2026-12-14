@@ -59,6 +59,7 @@ jobs:
             "artifacts/scripts/Configure-ProjectB.ps1",
             "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1",
             "artifacts/scripts/Install-ProjectB-BotEsp.ps1",
+            "artifacts/scripts/Test-WSVEnvironment.ps1",
             "artifacts/docs/BOT-ESP-SETUP.md",
             "artifacts/docs/DEPLOYMENT-CHECKLIST.md",
             "artifacts/docs/WSV-INPUT-AUDIT.md",
@@ -99,6 +100,7 @@ jobs:
           Copy-Item "artifacts/server-config/ProjectBObserver.BotEspOnly.example.json" artifacts/package/server-config/
           Copy-Item "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Install-ProjectB-BotEsp.ps1" artifacts/package/scripts/
+          Copy-Item "artifacts/scripts/Test-WSVEnvironment.ps1" artifacts/package/scripts/
           Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.13.0.zip -CompressionLevel Optimal
 
           if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip")) {
