@@ -1,27 +1,63 @@
-#define AppName "Project B Server Observer"
-#define AppVersion "0.1.0"
-#define DesktopDir "..\artifacts\desktop"
-#define ApiDir "..\artifacts\api"
+#define MyAppName "Project B"
+#ifndef AppVersion
+  #define AppVersion "0.10.0-rc1"
+#endif
+#ifndef SourceRoot
+  #define SourceRoot "..\artifacts"
+#endif
 
 [Setup]
-AppId={{A1D51A8D-24C1-4B91-91CF-2E5A3A9A0101}
-AppName={#AppName}
+AppId={{03C457B4-F0AE-4E45-8B28-4050B85B0DBB}
+AppName={#MyAppName}
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\ProjectB Server Observer
-DefaultGroupName={#AppName}
-OutputDir=output
-OutputBaseFilename=ProjectB-Setup-x64
+AppVerName={#MyAppName} {#AppVersion}
+AppPublisher=Project B
+DefaultDirName={autopf}\Project B
+DefaultGroupName=Project B
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
+OutputDir=..\artifacts\release
+OutputBaseFilename=ProjectB-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+UninstallDisplayIcon={app}\desktop\ProjectB.Observer.exe
+CloseApplications=yes
+RestartApplications=no
+SetupLogging=yes
+
+[Types]
+Name: "full"; Description: "Instalação completa"
+Name: "custom"; Description: "Personalizada"; Flags: iscustom
+
+[Components]
+Name: "desktop"; Description: "Project B Observer (desktop)"; Types: full custom
+Name: "api"; Description: "API local de telemetria"; Types: full custom
+Name: "adapter"; Description: "Plugin para servidor CS2 dedicado"; Types: full custom
+Name: "docs"; Description: "Documentação, scripts e configurações de exemplo"; Types: full custom
+
+[Tasks]
+Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"; Flags: unchecked
 
 [Files]
-Source: "{#DesktopDir}\*"; DestDir: "{app}\Desktop"; Flags: recursesubdirs ignoreversion
-Source: "{#ApiDir}\*"; DestDir: "{app}\Api"; Flags: recursesubdirs ignoreversion
-Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceRoot}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: desktop
+Source: "{#SourceRoot}\api\*"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: api
+Source: "{#SourceRoot}\cs2-adapter\*"; DestDir: "{app}\cs2-adapter"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: adapter
+Source: "{#SourceRoot}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
+Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
+Source: "{#SourceRoot}\server-config\*"; DestDir: "{app}\server-config"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
+Source: "{#SourceRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion; Components: docs
 
 [Icons]
-Name: "{group}\Project B Observer"; Filename: "{app}\Desktop\ProjectB.Observer.exe"
-Name: "{group}\Project B API"; Filename: "{app}\Api\ProjectB.Telemetry.Api.exe"
+Name: "{group}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Components: desktop
+Name: "{group}\Iniciar API do Project B"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Start-ProjectBApi.ps1"""; WorkingDir: "{app}"; Components: api
+Name: "{group}\Configurar credenciais"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Configure-ProjectB.ps1"""; WorkingDir: "{app}"; Components: docs
+Name: "{userdesktop}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Tasks: desktopicon; Components: desktop
+
+[Run]
+Filename: "{app}\desktop\ProjectB.Observer.exe"; Description: "Abrir Project B Observer"; WorkingDir: "{app}\desktop"; Flags: postinstall nowait skipifsilent; Components: desktop
+
+[UninstallDelete]
+; User match data and SQLite databases are outside {app} and are intentionally preserved.
