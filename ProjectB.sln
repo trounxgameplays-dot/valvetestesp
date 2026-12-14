@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.Contracts", "src\ProjectB.Contracts\ProjectB.Contracts.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.Telemetry.Api", "src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.Desktop", "src\ProjectB.Desktop\ProjectB.Desktop.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A03}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.SmokeTests", "tests\ProjectB.SmokeTests\ProjectB.SmokeTests.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}"
+EndProject
+Global
+ GlobalSection(SolutionConfigurationPlatforms) = preSolution
+  Debug|Any CPU = Debug|Any CPU
+  Release|Any CPU = Release|Any CPU
+ EndGlobalSection
+ GlobalSection(ProjectConfigurationPlatforms) = postSolution
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A01}.Release|Any CPU.Build.0 = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A02}.Release|Any CPU.Build.0 = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A03}.Release|Any CPU.Build.0 = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Release|Any CPU.Build.0 = Release|Any CPU
+ EndGlobalSection
+EndGlobal
