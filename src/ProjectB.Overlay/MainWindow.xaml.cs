@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private BotEspSnapshot? _latestBotEspSnapshot;
     private string? _botEspSnippetSteamId;
     private BotEspNetworkSettings _networkSettings = new();
+    private DateTimeOffset? _lastBotEspUpdateUtc;
     private static readonly System.Text.Json.JsonSerializerOptions BotEspJsonOptions =
         new(System.Text.Json.JsonSerializerDefaults.Web);
     private DateTimeOffset? _lastGsiUpdateUtc;
@@ -141,9 +142,10 @@ public partial class MainWindow : Window
             await receiver.StartAsync(_botEspToken, HandleBotEspPayloadAsync);
             _botEspReceiver = receiver;
 
+            _lastBotEspUpdateUtc = null;
             NetworkStatusText.Text = allowedRemoteAddress is null
-                ? "Receiver local ativo em 127.0.0.1:5106. O servidor dedicado precisa estar neste mesmo computador."
-                : $"Receiver ativo em {listenAddress}:5106. Origem permitida: {allowedRemoteAddress}. Use uma VPN privada ou LAN de laboratório isolada.";
+                ? "Receiver local ativo em 127.0.0.1:5106. Aguardando o primeiro pacote do servidor dedicado nesta máquina."
+                : $"Receiver ativo em {listenAddress}:5106. Origem permitida: {allowedRemoteAddress}. Aguardando feed pela VPN/rede isolada.";
 
             App.Log(allowedRemoteAddress is null
                 ? "Bot ESP receiver listening on loopback 127.0.0.1:5106."
@@ -341,6 +343,14 @@ public partial class MainWindow : Window
 
     private void FreshnessTimer_Tick(object? sender, EventArgs e)
     {
+        if (_lastBotEspUpdateUtc.HasValue &&
+            DateTimeOffset.UtcNow - _lastBotEspUpdateUtc.Value > TimeSpan.FromMilliseconds(1500))
+        {
+            _lastBotEspUpdateUtc = null;
+            _latestBotEspSnapshot = null;
+            NetworkStatusText.Text = "Sem atualização do feed ESP. Aguardando pacote do servidor dedicado.";
+        }
+
         if (_lastGsiUpdateUtc.HasValue &&
             DateTimeOffset.UtcNow - _lastGsiUpdateUtc.Value > TimeSpan.FromSeconds(18))
         {
@@ -391,6 +401,7 @@ public partial class MainWindow : Window
         _observerSteamId = null;
         _observerDisplayName = null;
         _latestBotEspSnapshot = null;
+        _lastBotEspUpdateUtc = null;
         EspBotButton.IsEnabled = false;
         if (_botEspOverlay is not null)
         {
@@ -513,6 +524,9 @@ public partial class MainWindow : Window
             await Dispatcher.InvokeAsync(() =>
             {
                 _latestBotEspSnapshot = snapshot;
+                _lastBotEspUpdateUtc = DateTimeOffset.UtcNow;
+                NetworkStatusText.Text =
+                    $"FEED ATIVO · {snapshot.EnemyBots.Count} BOTS · {snapshot.VisibleEnemyPlayers.Count} PLAYERS VISÍVEIS · TICK {snapshot.Tick}";
                 _botEspOverlay?.SetSnapshot(snapshot);
             });
             return true;
