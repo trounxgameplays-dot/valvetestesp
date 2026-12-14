@@ -82,7 +82,7 @@ $ports = @(
 
 if ($LaunchOverlay) {
     if ([string]::IsNullOrWhiteSpace($OverlayExe)) {
-        $OverlayExe = Join-Path (Split-Path -Parent $PSScriptRoot) 'ProjectB-Overlay-0.13.0.exe'
+        $OverlayExe = Join-Path (Split-Path -Parent $PSScriptRoot) 'ProjectB-Overlay-0.14.0.exe'
     }
     if (Test-Path -LiteralPath $OverlayExe -PathType Leaf) {
         try {
@@ -125,4 +125,4 @@ Write-Host 'RESULTADO' -ForegroundColor Cyan
 $checks | Format-Table -AutoSize -Wrap
 Write-Host ''
 Write-Host 'Este diagnóstico não altera Registro, firewall, arquivos de configuração ou credenciais.' -ForegroundColor Green
-Write-Host 'A versão 0.13.0 recebe Bot ESP somente por loopback: servidor e overlay precisam estar na mesma máquina.' -ForegroundColor Yellow
+Write-Host 'A versão 0.14.0 recebe Bot ESP somente por loopback: servidor e overlay precisam estar na mesma máquina.' -ForegroundColor Yellow
