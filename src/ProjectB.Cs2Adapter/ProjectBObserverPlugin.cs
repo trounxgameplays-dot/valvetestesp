@@ -745,6 +745,11 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             if (observerOrigin is null)
                 return;
 
+            var observerEye = new Vector(
+                observerOrigin.X + viewOffset.X,
+                observerOrigin.Y + viewOffset.Y,
+                observerOrigin.Z + viewOffset.Z);
+
             var observerTeam = MapTeam(observer.Team);
             var cameraServices = observerPawn.CameraServices as CCSPlayerBase_CameraServices;
             var fieldOfView = cameraServices is null || cameraServices.FOV == 0
@@ -772,6 +777,17 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     if (origin is null || collision is null)
                         continue;
 
+                    // Bots use the same server-side three-point visibility check as
+                    // human targets; occluded bot coordinates are omitted.
+                    if (!HasConfirmedLineOfSight(
+                            observerPawn,
+                            observerEye,
+                            botPawn,
+                            origin,
+                            collision.Mins,
+                            collision.Maxs))
+                        continue;
+
                     var botName = string.IsNullOrWhiteSpace(controller.PlayerName)
                         ? $"BOT {controller.Slot}"
                         : controller.PlayerName.Trim();
@@ -793,7 +809,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                         MaxsY = collision.Maxs.Y,
                         MaxsZ = collision.Maxs.Z,
                         Health = Math.Clamp(botPawn.Health, 0, 100),
-                        IsAlive = true
+                        IsAlive = true,
+                        LineOfSightConfirmed = true
                     });
                 }
                 catch (Exception exception)
@@ -824,14 +841,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     if (targetOrigin is null || targetCollision is null)
                         continue;
 
-                    var observerEye = new Vector(
-                        observerOrigin.X + viewOffset.X,
-                        observerOrigin.Y + viewOffset.Y,
-                        observerOrigin.Z + viewOffset.Z);
-
-                    // Human targets are included only when three server-side traces
-                    // (head, torso and lower body) all hit that exact pawn. A wall or
-                    // another occluder therefore prevents its coordinates being sent.
+                    // Human targets use the same three-point server-side visibility
+                    // filter as bots. A wall or another occluder prevents their
+                    // coordinates from entering the outgoing snapshot.
                     if (!HasConfirmedLineOfSight(
                             observerPawn,
                             observerEye,
