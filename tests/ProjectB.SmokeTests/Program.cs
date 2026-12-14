@@ -101,10 +101,10 @@ Assert(!legacyCalibration.TryTransform(101, 0, 0, out _, out _, out _),
 
 var measuredPoints = new[]
 {
-    new MapCalibrationReferencePoint(-100, -50, 0.05, 0.90, "A"),
-    new MapCalibrationReferencePoint(100, -50, 0.95, 0.80, "B"),
-    new MapCalibrationReferencePoint(-100, 50, 0.15, 0.10, "C"),
-    new MapCalibrationReferencePoint(100, 50, 0.85, 0.20, "D"),
+    new MapCalibrationReferencePoint(-100, -50, 0.05, 0.95, "A"),
+    new MapCalibrationReferencePoint(100, -50, 0.85, 0.85, "B"),
+    new MapCalibrationReferencePoint(-100, 50, 0.15, 0.15, "C"),
+    new MapCalibrationReferencePoint(100, 50, 0.95, 0.05, "D"),
     new MapCalibrationReferencePoint(0, 0, 0.50, 0.50, "E")
 };
 Assert(MapCalibrationFitter.TryFit(measuredPoints, out var affineCalibration, out var fitError),
@@ -119,7 +119,7 @@ Assert(affineCalibration.TryTransform(0, 0, 0, out var affineX, out var affineY,
     "The fitted affine transform should transform a measured center point.");
 Assert(Math.Abs(affineX - 0.50) < 0.000001 && Math.Abs(affineY - 0.50) < 0.000001,
     "The fitted transform should recover the center map-image point.");
-Assert(Math.Abs(affineYaw - 353.6598082540901) < 0.0001,
+Assert(Math.Abs(affineYaw - 352.8749836510982) < 0.0001,
     "The affine transform should convert direction vectors using the fitted map orientation.");
 
 var tooFewPoints = measuredPoints.Take(3).ToArray();
