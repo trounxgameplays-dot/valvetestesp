@@ -1,0 +1,9 @@
+{
+  "apiUrl": "https://SEU-ENDERECO-HTTPS/",
+  "apiToken": "SUBSTITUA_POR_UM_SEGREDO_ALEATORIO_DE_32_CARACTERES_OU_MAIS",
+  "serverId": "meu-servidor-privado-cs2",
+  "matchId": "scrim-2026-12-13",
+  "captureIntervalMs": 500,
+  "allowLiveMatchTelemetry": false,
+  "maps": {}
+}
