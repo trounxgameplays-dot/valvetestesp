@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $files = @('scripts/Inspect-CS2ClientModule.ps1', 'scripts/Test-WSVEnvironment.ps1', 'scripts/Test-ProjectBOverlayLaunch.ps1')
+          $files = @('scripts/Inspect-CS2ClientModule.ps1', 'scripts/Test-WSVEnvironment.ps1', 'scripts/Test-ProjectBOverlayLaunch.ps1', 'scripts/Install-ProjectB-BotEsp.ps1')
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
