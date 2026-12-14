@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 $installRoot = Split-Path -Parent $PSScriptRoot
 $checks = @(
     @{ Name = "Desktop Observer"; Path = Join-Path $installRoot "desktop\ProjectB.Observer.exe" },
+    @{ Name = "CS2 Overlay"; Path = Join-Path $installRoot "overlay\ProjectB.Overlay.exe" },
     @{ Name = "Telemetry API"; Path = Join-Path $installRoot "api\ProjectB.Telemetry.Api.exe" },
     @{ Name = "CS2 adapter"; Path = Join-Path $installRoot "cs2-adapter\ProjectB.Cs2Adapter.dll" },
     @{ Name = "Server config template"; Path = Join-Path $installRoot "server-config\ProjectBObserver.example.json" }

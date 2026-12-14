@@ -1,6 +1,6 @@
 #define MyAppName "Project B"
 #ifndef AppVersion
-  #define AppVersion "0.10.0-rc1"
+  #define AppVersion "0.11.0-rc1"
 #endif
 #ifndef SourceRoot
   #define SourceRoot "..\artifacts"
@@ -34,6 +34,7 @@ Name: "custom"; Description: "Personalizada"; Flags: iscustom
 
 [Components]
 Name: "desktop"; Description: "Project B Observer (desktop)"; Types: full custom
+Name: "overlay"; Description: "Project B CS2 Overlay (HUD transparente)"; Types: full custom
 Name: "api"; Description: "API local de telemetria"; Types: full custom
 Name: "adapter"; Description: "Plugin para servidor CS2 dedicado"; Types: full custom
 Name: "docs"; Description: "Documentação, scripts e configurações de exemplo"; Types: full custom
@@ -43,6 +44,7 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDesc
 
 [Files]
 Source: "{#SourceRoot}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: desktop
+Source: "{#SourceRoot}\overlay\*"; DestDir: "{app}\overlay"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: overlay
 Source: "{#SourceRoot}\api\*"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: api
 Source: "{#SourceRoot}\cs2-adapter\*"; DestDir: "{app}\cs2-adapter"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: adapter
 Source: "{#SourceRoot}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: docs
@@ -52,10 +54,12 @@ Source: "{#SourceRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion; Compo
 
 [Icons]
 Name: "{group}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Components: desktop
+Name: "{group}\Project B CS2 Overlay"; Filename: "{app}\overlay\ProjectB.Overlay.exe"; WorkingDir: "{app}\overlay"; Components: overlay
 Name: "{group}\Iniciar API do Project B"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoExit -NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Start-ProjectBApi.ps1"""; WorkingDir: "{app}"; Components: api
 Name: "{group}\Configurar credenciais (API ou desktop)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Configure-ProjectB.ps1"""; WorkingDir: "{app}"; Components: api or desktop
 Name: "{userdesktop}\Project B Observer"; Filename: "{app}\desktop\ProjectB.Observer.exe"; WorkingDir: "{app}\desktop"; Tasks: desktopicon; Components: desktop
 
 [Run]
-Filename: "{app}\desktop\ProjectB.Observer.exe"; Description: "Abrir Project B Observer"; WorkingDir: "{app}\desktop"; Flags: postinstall nowait skipifsilent; Components: desktop
+Filename: "{app}\desktop\ProjectB.Observer.exe"; Description: "Abrir Project B Observer"; WorkingDir: "{app}\desktop"; Flags: postinstall nowait skipifsilent runasoriginaluser; Components: desktop
+Filename: "{app}\overlay\ProjectB.Overlay.exe"; Description: "Abrir Project B CS2 Overlay"; WorkingDir: "{app}\overlay"; Flags: postinstall nowait skipifsilent runasoriginaluser; Components: overlay
 

@@ -1,20 +1,21 @@
 # Project B — Server Observer
 
-**Release candidate 0.10.0-rc1** · Windows x64 · .NET 10 · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
+**Overlay release candidate 0.11.0-rc1** · Windows x64 · .NET 10 · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
 
 Project B is an operator-facing server-observability application. It displays real snapshots and match events sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. It does not attach to, read or write the CS2 client process, inject into the game, install drivers or create an in-game overlay.
 
 ## Release downloads
 
 The GitHub Actions workflow publishes:
-- `ProjectB-Setup-0.10.0-rc1.exe`: Windows installer with selectable desktop, API, CS2 adapter and documentation components.
-- `ProjectB-Release-Candidate-0.10.0-rc1.zip`: installer plus server adapter/configuration and operator documentation.
+- `ProjectB-Setup-0.11.0-rc1.exe`: Windows installer with selectable desktop, API, CS2 adapter and documentation components.
+- `ProjectB-Release-Candidate-0.11.0-rc1.zip`: installer plus server adapter/configuration and operator documentation.
 
 See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 ## Included
 
 - WPF operator desktop with live map/roster, event timeline, detection review, storage, audit and exports.
+- Standalone transparent, click-through, always-on-top Windows CS2 HUD overlay driven by local GSI.
 - ASP.NET Core API with SignalR push, HTTP fallback, authenticated telemetry and SQLite persistence.
 - CounterStrikeSharp server plugin for authorized server-side player snapshots and round/damage/death/C4 events.
 - Measured multi-point map calibration based on real server positions and the operator's exact local map image.
@@ -25,7 +26,7 @@ See `docs/COMMAND-10.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 ## Install
 
-1. Download and run `ProjectB-Setup-0.10.0-rc1.exe`.
+1. Download and run `ProjectB-Setup-0.11.0-rc1.exe`.
 2. Select the components needed on this machine.
 3. Open Start menu → **Configurar credenciais (API ou desktop)**. Use `Combined` on one machine, `ApiHost` on the API machine or `Desktop` on a separate operator workstation.
 4. On the API host, set four different secrets (32+ characters each). The desktop-only mode asks for only the operator token.
@@ -59,6 +60,10 @@ SQLite is stored by default at:
 `%LOCALAPPDATA%\ProjectB\data\projectb-telemetry.sqlite3`
 
 This location belongs to the Windows account running the API. Keep the folder outside Program Files. Uninstalling Project B does not delete the database or local map images.
+
+## CS2 overlay
+
+Start **Project B CS2 Overlay** from the Start menu. On first launch it creates a separate `gamestate_integration_projectb.cfg` for the game path configured in the app. It uses a random local GSI token and a loopback receiver on `127.0.0.1:5105`; the existing Logitech configuration on port 5000 is left untouched. If Windows blocks writing under Program Files, approve the one-time UAC copy prompt. Start CS2; use Ctrl+Shift+O to hide/show the overlay and Ctrl+Shift+Q to exit. Run CS2 in borderless/windowed mode if a topmost desktop overlay does not appear above exclusive fullscreen. The overlay subscribes to local/currently observed player state only; it does not request allplayers positions or hidden enemy information. Full details: `docs/OVERLAY-COMMANDS-1-3.md`.
 
 ## CS2 adapter
 

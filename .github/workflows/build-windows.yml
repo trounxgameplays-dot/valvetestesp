@@ -35,11 +35,14 @@ jobs:
       - name: Publish desktop (self-contained win-x64)
         run: dotnet publish src/ProjectB.Desktop/ProjectB.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/desktop
 
+      - name: Publish transparent CS2 overlay (self-contained win-x64)
+        run: dotnet publish src/ProjectB.Overlay/ProjectB.Overlay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/overlay
+
       - name: Prepare installer payload
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Path artifacts/desktop/maps, artifacts/docs, artifacts/scripts, artifacts/server-config, artifacts/release | Out-Null
+          New-Item -ItemType Directory -Path artifacts/desktop/maps, artifacts/overlay, artifacts/docs, artifacts/scripts, artifacts/server-config, artifacts/release | Out-Null
           Copy-Item maps/README.md artifacts/desktop/maps/README.md
           Copy-Item README.md artifacts/README.md
           Copy-Item docs/* artifacts/docs/ -Recurse -Force
@@ -47,6 +50,7 @@ jobs:
           Copy-Item server-config/* artifacts/server-config/ -Recurse -Force
           $required = @(
             "artifacts/desktop/ProjectB.Observer.exe",
+            "artifacts/overlay/ProjectB.Overlay.exe",
             "artifacts/api/ProjectB.Telemetry.Api.exe",
             "artifacts/cs2-adapter/ProjectB.Cs2Adapter.dll",
             "artifacts/cs2-adapter/ProjectB.Contracts.dll",
@@ -57,7 +61,7 @@ jobs:
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
           }
-          foreach ($exe in @("artifacts/desktop/ProjectB.Observer.exe", "artifacts/api/ProjectB.Telemetry.Api.exe")) {
+          foreach ($exe in @("artifacts/desktop/ProjectB.Observer.exe", "artifacts/overlay/ProjectB.Overlay.exe", "artifacts/api/ProjectB.Telemetry.Api.exe")) {
             if ((Get-Item $exe).Length -lt 1MB) { throw "Published executable is unexpectedly small: $exe" }
           }
 
@@ -72,35 +76,36 @@ jobs:
           $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse |
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $iscc) { throw "Inno Setup ISCC.exe was not found after installation." }
-          & $iscc /DAppVersion=0.10.0-rc1 /DSourceRoot=..\artifacts installer\ProjectB.iss
+          & $iscc /DAppVersion=0.11.0-rc1 /DSourceRoot=..\artifacts installer\ProjectB.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
 
       - name: Create release candidate ZIP and verify installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = "artifacts/release/ProjectB-Setup-0.10.0-rc1.exe"
+          $setup = "artifacts/release/ProjectB-Setup-0.11.0-rc1.exe"
           if (-not (Test-Path $setup)) { throw "Installer EXE was not produced." }
           if ((Get-Item $setup).Length -lt 5MB) { throw "Installer EXE is unexpectedly small." }
 
           New-Item -ItemType Directory -Path artifacts/package | Out-Null
           Copy-Item $setup artifacts/package/
+          Copy-Item artifacts/overlay artifacts/package/overlay -Recurse
           Copy-Item artifacts/cs2-adapter artifacts/package/cs2-adapter -Recurse
           Copy-Item artifacts/server-config artifacts/package/server-config -Recurse
           Copy-Item artifacts/docs artifacts/package/docs -Recurse
           Copy-Item artifacts/scripts artifacts/package/scripts -Recurse
           Copy-Item artifacts/README.md artifacts/package/README.md
-          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Release-Candidate-0.10.0-rc1.zip -CompressionLevel Optimal
+          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Release-Candidate-0.11.0-rc1.zip -CompressionLevel Optimal
 
-          if (-not (Test-Path "artifacts/release/ProjectB-Release-Candidate-0.10.0-rc1.zip")) {
+          if (-not (Test-Path "artifacts/release/ProjectB-Release-Candidate-0.11.0-rc1.zip")) {
             throw "Release candidate ZIP was not produced."
           }
           Get-FileHash $setup -Algorithm SHA256 | Format-List
-          Get-FileHash "artifacts/release/ProjectB-Release-Candidate-0.10.0-rc1.zip" -Algorithm SHA256 | Format-List
+          Get-FileHash "artifacts/release/ProjectB-Release-Candidate-0.11.0-rc1.zip" -Algorithm SHA256 | Format-List
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ProjectB-Release-Candidate-0.10.0-rc1
+          name: ProjectB-Overlay-0.11.0-rc1
           path: artifacts/
           if-no-files-found: error
           retention-days: 90

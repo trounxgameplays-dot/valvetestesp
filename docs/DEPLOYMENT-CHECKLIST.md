@@ -5,6 +5,7 @@ Use this checklist on the Windows operator machine and the authorized CS2 dedica
 ## A. Windows release installation
 
 - [ ] Confirm Windows x64.
+- [ ] Select and install the **Project B CS2 Overlay** component.
 - [ ] Download the Project B setup executable from the official private GitHub Actions artifact.
 - [ ] Verify the downloaded file came from the Project B repository workflow. The current release candidate is not Authenticode-signed; Windows may display an unknown-publisher warning.
 - [ ] Run setup and choose the components required on this machine: desktop, API, CS2 adapter files and/or documentation.
@@ -23,6 +24,17 @@ Use this checklist on the Windows operator machine and the authorized CS2 dedica
 - [ ] Confirm `http://127.0.0.1:5098/health` returns `status: ok`.
 - [ ] Confirm the API window remains open and there are no missing-secret errors.
 - [ ] Confirm SQLite is created under the API process account's Local AppData or the configured `PROJECTB_DATA_DIR`/`PROJECTB_DATABASE_PATH`.
+
+## C. CS2 overlay
+
+- [ ] Start **Project B CS2 Overlay** from the Start menu.
+- [ ] Approve the one-time UAC prompt if Windows must copy its dedicated GSI config into the protected CS2 folder.
+- [ ] Confirm `%LOCALAPPDATA%\\ProjectB\\gsi-token.txt` exists; do not share it.
+- [ ] Confirm the separate `gamestate_integration_projectb.cfg` was written under `game\\csgo\\cfg`.
+- [ ] Start CS2 and confirm the overlay status changes to GSI connected.
+- [ ] Use Ctrl+Shift+O to hide/show and Ctrl+Shift+Q to exit.
+- [ ] For best compatibility, run CS2 in borderless/windowed mode; topmost desktop windows are not guaranteed above exclusive fullscreen.
+- [ ] The GSI config intentionally requests the local/currently observed player only, not allplayers or hidden positions.
 
 ## C. Operator desktop
 
