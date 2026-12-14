@@ -25,7 +25,7 @@ Atalhos: `Ctrl+Shift+O` oculta/mostra a HUD; `Ctrl+Shift+E` oculta/mostra o Bot 
 
 O Bot ESP exige um servidor dedicado de teste com CounterStrikeSharp. O servidor e o overlay devem estar na mesma máquina nesta primeira versão, pois o receptor usa `127.0.0.1:5106`.
 
-O overlay gera automaticamente o arquivo local `%LOCALAPPDATA%\ProjectB\bot-esp-server-config.json` depois de identificar o SteamID do observador por GSI. O ZIP contém o plugin e o script `Merge-ProjectB-BotEspConfig.ps1`, que mescla o snippet no JSON do servidor sem apagar os outros campos.
+O overlay gera automaticamente o arquivo local `%LOCALAPPDATA%\ProjectB\bot-esp-server-config.json` depois de identificar o SteamID do observador por GSI. O ZIP contém o plugin e o instalador guiado `scripts\Install-ProjectB-BotEsp.ps1`, que copia o plugin para o diretório CounterStrikeSharp selecionado e mescla os cinco campos Bot ESP no JSON do servidor, preservando os demais dados e criando backup.
 
 O adaptador só transmite entidades com `controller.IsBot == true`, vivas e no time adversário ao observador humano configurado. O overlay desenha caixas a partir dos volumes de colisão do servidor e da câmera do observador. Não há consulta a inimigos humanos.
 
