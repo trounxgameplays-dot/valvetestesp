@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -8,13 +9,9 @@ namespace ProjectB.Overlay;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyToggle = 1;
-    private const int HotkeyQuit = 2;
-    private const int WmHotkey = 0x0312;
-    private const uint ModControl = 0x0002;
-    private const uint ModShift = 0x0004;
-    private const int VkO = 0x4F;
-    private const int VkQ = 0x51;
+    private const int HotkeyToggle = 1, HotkeyQuit = 2, WmHotkey = 0x0312;
+    private const uint ModControl = 0x0002, ModShift = 0x0004;
+    private const int VkO = 0x4F, VkQ = 0x51;
     private HwndSource? _source;
     private GsiHttpReceiver? _receiver;
     private readonly GsiStateAccumulator _accumulator = new();
@@ -24,30 +21,49 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        App.Log("MainWindow constructor: InitializeComponent starting.");
         InitializeComponent();
         SetDisconnected("INICIANDO RECEPTOR LOCAL");
         _freshnessTimer.Tick += FreshnessTimer_Tick;
+        App.Log("MainWindow constructor completed.");
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        Left = Math.Max(0, SystemParameters.PrimaryScreenWidth - Width - 28);
-        Top = 74;
-        var handle = new WindowInteropHelper(this).Handle;
-        _source = HwndSource.FromHwnd(handle);
-        _source?.AddHook(WindowProc);
-        RegisterHotKey(handle, HotkeyToggle, ModControl | ModShift, VkO);
-        RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
-        ApplyClickThroughStyle(handle);
-
+        App.Log("Window_Loaded entered.");
         try
         {
+            Left = Math.Max(0, SystemParameters.WorkArea.Right - Width - 28);
+            Top = Math.Max(10, SystemParameters.WorkArea.Top + 28);
+            var handle = new WindowInteropHelper(this).Handle;
+            App.Log($"Window handle: 0x{handle.ToInt64():X}.");
+            _source = HwndSource.FromHwnd(handle);
+            _source?.AddHook(WindowProc);
+
+            var toggleOk = RegisterHotKey(handle, HotkeyToggle, ModControl | ModShift, VkO);
+            App.Log($"Toggle hotkey registered={toggleOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+            var quitOk = RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
+            App.Log($"Quit hotkey registered={quitOk}; Win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}.");
+
+            try
+            {
+                ApplyClickThroughStyle(handle);
+                App.Log("Click-through style applied.");
+            }
+            catch (Exception ex)
+            {
+                App.Log($"Click-through style skipped; HUD remains visible: {ex}");
+            }
+
             _gsiToken = GsiIntegrationInstaller.GetOrCreateToken();
+            App.Log("Local GSI token loaded/created.");
             _receiver = new GsiHttpReceiver();
             await _receiver.StartAsync(HandleGsiPayloadAsync);
             _freshnessTimer.Start();
+            App.Log($"Receiver listening on 127.0.0.1:{GsiHttpReceiver.DefaultPort}/gsi.");
 
             var install = await GsiIntegrationInstaller.EnsureInstalledAsync(_gsiToken);
+            App.Log($"GSI install success={install.Success}; message={install.Message}; path={install.ConfigPath ?? "(none)"}.");
             if (!install.Success)
             {
                 SetReceiverError(install.Message);
@@ -58,38 +74,48 @@ public partial class MainWindow : Window
             StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
             MapText.Text = "GSI PROJECT B INSTALADO  ·  PORTA 5105";
         }
-        catch (System.Net.Sockets.SocketException)
+        catch (System.Net.Sockets.SocketException ex)
         {
-            SetReceiverError("PORTA 5105 OCUPADA · FECHE OUTRO OVERLAY");
+            App.Log($"Socket startup error: {ex}");
+            SetReceiverError("PORTA 5105 OCUPADA · FECHE OUTRO PROGRAMA QUE A UTILIZE");
         }
-        catch (Exception exception)
+        catch (Exception ex)
         {
-            SetReceiverError($"FALHA AO INICIAR: {exception.Message}");
+            App.Log($"Window_Loaded failed: {ex}");
+            SetReceiverError($"FALHA AO INICIAR: {ex.Message}");
         }
     }
 
     private async Task<bool> HandleGsiPayloadAsync(string json)
     {
-        if (!_accumulator.TryApply(json, _gsiToken, out var snapshot, out var error))
+        try
         {
-            if (error == "invalid_gsi_token")
-                await Dispatcher.InvokeAsync(() => SetReceiverError("TOKEN GSI INVÁLIDO · REINSTALE A INTEGRAÇÃO"));
+            if (!_accumulator.TryApply(json, _gsiToken, out var snapshot, out var error))
+            {
+                App.Log($"GSI payload rejected: {error}.");
+                if (error == "invalid_gsi_token")
+                    await Dispatcher.InvokeAsync(() => SetReceiverError("TOKEN GSI INVÁLIDO · REINSTALE A INTEGRAÇÃO"));
+                return false;
+            }
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
+                ApplySnapshot(snapshot);
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log($"GSI payload handler failed: {ex}");
             return false;
         }
-
-        await Dispatcher.InvokeAsync(() =>
-        {
-            _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
-            ApplySnapshot(snapshot);
-        });
-        return true;
     }
 
     private void FreshnessTimer_Tick(object? sender, EventArgs e)
     {
-        if (_lastGsiUpdateUtc is null)
-            return;
-        if (DateTimeOffset.UtcNow - _lastGsiUpdateUtc.Value > TimeSpan.FromSeconds(18))
+        if (_lastGsiUpdateUtc.HasValue &&
+            DateTimeOffset.UtcNow - _lastGsiUpdateUtc.Value > TimeSpan.FromSeconds(18))
         {
             _lastGsiUpdateUtc = null;
             SetDisconnected("CS2 DESCONECTADO");
@@ -98,10 +124,13 @@ public partial class MainWindow : Window
 
     private async void Window_Closed(object? sender, EventArgs e)
     {
+        App.Log("MainWindow closed.");
         _freshnessTimer.Stop();
         if (_receiver is not null)
-            await _receiver.DisposeAsync();
-
+        {
+            try { await _receiver.DisposeAsync(); }
+            catch (Exception ex) { App.Log($"Receiver shutdown error: {ex}"); }
+        }
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero)
         {
@@ -142,7 +171,6 @@ public partial class MainWindow : Window
         PlayerText.Text = snapshot.PlayerName ?? "JOGADOR LOCAL";
         RoundText.Text = snapshot.RoundNumber.HasValue ? $"ROUND {snapshot.RoundNumber.Value}" : $"ROUND {snapshot.RoundPhase?.ToUpperInvariant() ?? "—"}";
         ScoreText.Text = $"CT {snapshot.CtScore?.ToString() ?? "—"}  :  {snapshot.TScore?.ToString() ?? "—"} T";
-
         var health = Math.Clamp(snapshot.Health.GetValueOrDefault(), 0, 100);
         var armor = Math.Clamp(snapshot.Armor.GetValueOrDefault(), 0, 100);
         HealthText.Text = snapshot.Health?.ToString() ?? "—";
@@ -163,6 +191,7 @@ public partial class MainWindow : Window
 
     public void SetReceiverError(string message)
     {
+        App.Log($"Receiver status error: {message}");
         StatusText.Text = "CONFIGURAÇÃO NECESSÁRIA";
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(248, 113, 113));
         MapText.Text = message;
@@ -195,18 +224,19 @@ public partial class MainWindow : Window
         const long WsExTransparent = 0x00000020L;
         const long WsExToolWindow = 0x00000080L;
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
-        SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
+        var result = SetWindowLongPtr(hwnd, GwlExStyle,
+            new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
+        var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+        if (result == IntPtr.Zero && error != 0)
+            throw new System.ComponentModel.Win32Exception(error);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, int vk);
-
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 }
