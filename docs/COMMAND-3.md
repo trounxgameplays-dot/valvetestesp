@@ -2,7 +2,7 @@
 
 ## Delivered
 
-- Added a CounterStrikeSharp plugin project targeting the .NET 8 runtime used by the server-side framework.
+- Added a CounterStrikeSharp plugin project targeting .NET 10, matching CounterStrikeSharp.API 1.0.381.
 - Reads real player controllers and pawns from the CS2 dedicated server through CounterStrikeSharp.
 - Captures server tick, map name, player team, health, armor, alive state, world position and view yaw.
 - Converts world coordinates only when a real map calibration is configured. Out-of-bounds values cause the snapshot to be skipped; positions are never fabricated or clamped.
