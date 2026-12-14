@@ -28,7 +28,7 @@ The authorized server adapter sends a complete snapshot to `POST /api/v1/snapsho
 }
 ```
 
-Coordinates are normalized map-plane coordinates from 0.0 to 1.0 and must be supplied by the authorized server-side adapter. Use server-scoped pseudonymous player IDs. Map calibration is adapter-specific and will be implemented after the actual server telemetry interface is identified.
+Coordinates are normalized map-plane coordinates from 0.0 to 1.0 and must be supplied by the authorized server-side adapter. Use server-scoped pseudonymous player IDs. `yaw` must be converted by the adapter to the desktop canvas convention: degrees clockwise from the positive X (right-hand) axis. Map calibration is adapter-specific and will be implemented after the actual server telemetry interface is identified.
 
 ## Responses
 - 202: accepted.
