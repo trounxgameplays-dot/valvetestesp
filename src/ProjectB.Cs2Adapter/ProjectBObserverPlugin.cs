@@ -28,9 +28,11 @@ public sealed class ProjectBObserverPlugin : BasePlugin
     private AdapterConfig? _config;
     private string? _configPath;
     private HttpClient? _httpClient;
+    private HttpClient? _botEspHttpClient;
     private CancellationTokenSource? _shutdown;
     private CalibrationSession? _calibrationSession;
     private int _sendInProgress;
+    private int _botEspSendInProgress;
     private string? _lastMapWarning;
     private DateTimeOffset _lastNetworkWarning = DateTimeOffset.MinValue;
     private readonly ConcurrentQueue<MatchEvent> _pendingEvents = new();
@@ -69,26 +71,58 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
             AddTimer(1.0f, LogCalibrationSessionStatus, TimerFlags.REPEAT);
 
-            if (!_config.AllowLiveMatchTelemetry)
+            if (!_config.AllowLiveMatchTelemetry && !_config.EnableBotEsp)
             {
-                Logger.LogWarning("Telemetry export is disabled. Map calibration commands remain available to authorized administrators.");
+                Logger.LogWarning("Telemetry export and Bot ESP are disabled. Map calibration commands remain available to authorized administrators.");
                 return;
             }
 
-            _httpClient = new HttpClient { BaseAddress = new Uri(_config.ApiUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(2) };
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _config.ServerToken);
-            _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-ProjectB-ServerId", _config.ServerId);
             _shutdown = new CancellationTokenSource();
 
-            RegisterGameEventHandlers();
-            AddTimer(_config.CaptureIntervalMs / 1000.0f, CaptureAndQueue, TimerFlags.REPEAT);
-            AddTimer(0.5f, FlushQueuedEvents, TimerFlags.REPEAT);
+            if (_config.AllowLiveMatchTelemetry)
+            {
+                _httpClient = new HttpClient
+                {
+                    BaseAddress = new Uri(_config.ApiUrl.TrimEnd('/') + "/"),
+                    Timeout = TimeSpan.FromSeconds(2)
+                };
+                _httpClient.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", _config.ServerToken);
+                _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+                    "X-ProjectB-ServerId", _config.ServerId);
+
+                RegisterGameEventHandlers();
+                AddTimer(_config.CaptureIntervalMs / 1000.0f, CaptureAndQueue, TimerFlags.REPEAT);
+                AddTimer(0.5f, FlushQueuedEvents, TimerFlags.REPEAT);
+            }
+
+            if (_config.EnableBotEsp)
+            {
+                _botEspHttpClient = new HttpClient
+                {
+                    BaseAddress = new Uri(_config.BotEspEndpoint.TrimEnd('/') + "/"),
+                    Timeout = TimeSpan.FromSeconds(1)
+                };
+                _botEspHttpClient.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", _config.BotEspToken);
+                AddTimer(
+                    _config.BotEspCaptureIntervalMs / 1000.0f,
+                    CaptureBotEspAndQueue,
+                    TimerFlags.REPEAT);
+
+                Logger.LogInformation(
+                    "Bot-only ESP enabled for observer SteamID {ObserverSteamId}; local endpoint {Endpoint}; interval {Interval} ms.",
+                    _config.BotEspObserverSteamId,
+                    _config.BotEspEndpoint,
+                    _config.BotEspCaptureIntervalMs);
+            }
 
             Logger.LogInformation(
-                "Project B adapter loaded for server {ServerId}. Match ID: {MatchId}. Capture interval: {Interval} ms.",
+                "Project B adapter loaded for server {ServerId}. Match ID: {MatchId}. Live match telemetry: {LiveTelemetry}; Bot ESP: {BotEsp}.",
                 _config.ServerId,
                 _config.MatchId,
-                _config.CaptureIntervalMs);
+                _config.AllowLiveMatchTelemetry,
+                _config.EnableBotEsp);
         }
         catch (Exception exception)
         {
@@ -106,6 +140,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         _shutdown?.Cancel();
         _httpClient?.Dispose();
         _httpClient = null;
+        _botEspHttpClient?.Dispose();
+        _botEspHttpClient = null;
         _shutdown?.Dispose();
         _shutdown = null;
     }
@@ -670,6 +706,174 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         return trimmed.Length <= maximumLength ? trimmed : trimmed[..maximumLength];
     }
 
+    private void CaptureBotEspAndQueue()
+    {
+        var config = _config;
+        var client = _botEspHttpClient;
+        var shutdown = _shutdown;
+        if (config is null || !config.EnableBotEsp || client is null ||
+            shutdown is null || shutdown.IsCancellationRequested)
+            return;
+
+        try
+        {
+            // Bind the feed to exactly one human observer. The SteamID comes from GSI
+            // provider.steamid and is re-checked on every server capture.
+            var observer = Utilities.GetPlayers().FirstOrDefault(controller =>
+                controller.IsValid &&
+                !controller.IsBot &&
+                string.Equals(
+                    controller.NetworkIDString,
+                    config.BotEspObserverSteamId,
+                    StringComparison.Ordinal));
+
+            if (observer is null ||
+                observer.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) ||
+                !observer.PlayerPawn.IsValid ||
+                observer.PlayerPawn.Value is not { IsValid: true } observerPawn)
+                return;
+
+            var observerOrigin = observerPawn.AbsOrigin;
+            var viewOffset = observerPawn.ViewOffset;
+            if (observerOrigin is null)
+                return;
+
+            var observerTeam = MapTeam(observer.Team);
+            var cameraServices = observerPawn.CameraServices;
+            var fieldOfView = cameraServices is null || cameraServices.FOV == 0
+                ? 90.0
+                : Math.Clamp((double)cameraServices.FOV, 30.0, 140.0);
+
+            var bots = new List<BotEspTarget>(8);
+            foreach (var controller in Utilities.GetPlayers())
+            {
+                try
+                {
+                    // This is the central safety boundary: the outgoing target list
+                    // can contain bots only, never human opponents.
+                    if (!controller.IsValid ||
+                        !controller.IsBot ||
+                        controller.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) ||
+                        controller.Team == observer.Team ||
+                        !controller.PlayerPawn.IsValid ||
+                        controller.PlayerPawn.Value is not { IsValid: true } botPawn ||
+                        botPawn.Health <= 0)
+                        continue;
+
+                    var origin = botPawn.AbsOrigin;
+                    var collision = botPawn.Collision;
+                    if (origin is null || collision is null)
+                        continue;
+
+                    var botName = string.IsNullOrWhiteSpace(controller.PlayerName)
+                        ? $"BOT {controller.Slot}"
+                        : controller.PlayerName.Trim();
+                    if (botName.Length > 40)
+                        botName = botName[..40];
+
+                    bots.Add(new BotEspTarget
+                    {
+                        BotId = $"bot-slot:{controller.Slot}",
+                        DisplayName = botName,
+                        Team = MapTeam(controller.Team),
+                        OriginX = origin.X,
+                        OriginY = origin.Y,
+                        OriginZ = origin.Z,
+                        MinsX = collision.Mins.X,
+                        MinsY = collision.Mins.Y,
+                        MinsZ = collision.Mins.Z,
+                        MaxsX = collision.Maxs.X,
+                        MaxsY = collision.Maxs.Y,
+                        MaxsZ = collision.Maxs.Z,
+                        Health = Math.Clamp(botPawn.Health, 0, 100),
+                        IsAlive = true
+                    });
+                }
+                catch (Exception exception)
+                {
+                    Logger.LogDebug(
+                        "Skipping a bot whose server entity was unavailable during Bot ESP capture: {Message}",
+                        exception.Message);
+                }
+            }
+
+            var snapshot = new BotEspSnapshot
+            {
+                SchemaVersion = 1,
+                ServerId = config.ServerId,
+                MatchId = config.MatchId,
+                MapName = Server.MapName,
+                Tick = (ulong)Math.Max(Server.TickCount, 0),
+                CapturedAtUtc = DateTimeOffset.UtcNow,
+                ObserverSteamId = config.BotEspObserverSteamId,
+                ObserverDisplayName = LimitEventText(observer.PlayerName, 40),
+                ObserverTeam = observerTeam,
+                Camera = new BotEspCamera
+                {
+                    X = observerOrigin.X + viewOffset.X,
+                    Y = observerOrigin.Y + viewOffset.Y,
+                    Z = observerOrigin.Z + viewOffset.Z,
+                    Pitch = observerPawn.EyeAngles.X,
+                    Yaw = observerPawn.EyeAngles.Y,
+                    FieldOfView = fieldOfView
+                },
+                EnemyBots = bots
+            };
+
+            if (BotEspSnapshotValidator.Validate(snapshot).Count > 0)
+            {
+                Logger.LogDebug("Bot ESP snapshot rejected by the bot-only contract validator.");
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _botEspSendInProgress, 1, 0) != 0)
+                return;
+
+            _ = SendBotEspSnapshotAsync(snapshot, shutdown.Token);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogDebug("Bot ESP capture skipped: {Message}", exception.Message);
+        }
+    }
+
+    private async Task SendBotEspSnapshotAsync(
+        BotEspSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = _botEspHttpClient;
+            if (client is null)
+                return;
+
+            var json = JsonSerializer.Serialize(snapshot, JsonOptions);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(
+                "bot-esp",
+                content,
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                WarnNetworkOrCalibration(
+                    $"Bot ESP receiver returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Plugin is unloading.
+        }
+        catch (Exception exception)
+        {
+            WarnNetworkOrCalibration($"Could not send the bot-only ESP feed to the local overlay: {exception.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _botEspSendInProgress, 0);
+        }
+    }
+
     private void CaptureAndQueue()
     {
         if (_config is null || _httpClient is null || _shutdown is null || _shutdown.IsCancellationRequested)
@@ -821,21 +1025,43 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             throw new InvalidOperationException("serverId is required and must be at most 80 characters.");
         if (string.IsNullOrWhiteSpace(config.MatchId) || config.MatchId.Length > 80)
             throw new InvalidOperationException("matchId is required and must be at most 80 characters.");
-        if (string.IsNullOrWhiteSpace(config.ServerToken) || config.ServerToken.Length < 32)
-            throw new InvalidOperationException("serverToken must contain at least 32 characters.");
-        if (string.IsNullOrWhiteSpace(config.SigningSecret) || config.SigningSecret.Length < 32)
-            throw new InvalidOperationException("signingSecret must contain at least 32 characters.");
-        if (config.CaptureIntervalMs is < 250 or > 2000)
-            throw new InvalidOperationException("captureIntervalMs must be between 250 and 2000.");
-        if (!Uri.TryCreate(config.ApiUrl, UriKind.Absolute, out var apiUri) ||
-            !(apiUri.Scheme == Uri.UriSchemeHttps || (apiUri.Scheme == Uri.UriSchemeHttp && apiUri.IsLoopback)))
+
+        if (!config.AllowLiveMatchTelemetry && !config.EnableBotEsp)
+            return;
+
+        if (config.AllowLiveMatchTelemetry)
         {
-            throw new InvalidOperationException("apiUrl must use HTTPS; HTTP is allowed only for localhost.");
+            if (string.IsNullOrWhiteSpace(config.ServerToken) || config.ServerToken.Length < 32)
+                throw new InvalidOperationException("serverToken must contain at least 32 characters.");
+            if (string.IsNullOrWhiteSpace(config.SigningSecret) || config.SigningSecret.Length < 32)
+                throw new InvalidOperationException("signingSecret must contain at least 32 characters.");
+            if (config.CaptureIntervalMs is < 250 or > 2000)
+                throw new InvalidOperationException("captureIntervalMs must be between 250 and 2000.");
+            if (!Uri.TryCreate(config.ApiUrl, UriKind.Absolute, out var apiUri) ||
+                !(apiUri.Scheme == Uri.UriSchemeHttps || (apiUri.Scheme == Uri.UriSchemeHttp && apiUri.IsLoopback)))
+            {
+                throw new InvalidOperationException("apiUrl must use HTTPS; HTTP is allowed only for localhost.");
+            }
+            if (config.Maps is null || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))
+                throw new InvalidOperationException("Every configured map calibration must be complete and mathematically valid.");
+            if (config.Maps.Count == 0)
+                throw new InvalidOperationException("Live telemetry cannot be enabled until at least one measured map calibration has been saved.");
         }
-        if (config.Maps is null || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))
-            throw new InvalidOperationException("Every configured map calibration must be complete and mathematically valid.");
-        if (config.AllowLiveMatchTelemetry && config.Maps.Count == 0)
-            throw new InvalidOperationException("Live telemetry cannot be enabled until at least one measured map calibration has been saved.");
+
+        if (config.EnableBotEsp)
+        {
+            if (config.BotEspObserverSteamId.Length is < 15 or > 20 ||
+                config.BotEspObserverSteamId.Any(character => !char.IsAsciiDigit(character)))
+                throw new InvalidOperationException("botEspObserverSteamId must be the numeric SteamID of the human observer.");
+            if (string.IsNullOrWhiteSpace(config.BotEspToken) || config.BotEspToken.Length < 32)
+                throw new InvalidOperationException("botEspToken must contain at least 32 characters.");
+            if (config.BotEspCaptureIntervalMs is < 50 or > 500)
+                throw new InvalidOperationException("botEspCaptureIntervalMs must be between 50 and 500.");
+            if (!Uri.TryCreate(config.BotEspEndpoint, UriKind.Absolute, out var botEspUri) ||
+                botEspUri.Scheme != Uri.UriSchemeHttp ||
+                !botEspUri.IsLoopback)
+                throw new InvalidOperationException("botEspEndpoint must be a local loopback HTTP address on the overlay PC.");
+        }
     }
 
     private sealed class CalibrationSession(string mapName)
@@ -856,6 +1082,11 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         public string MatchId { get; init; } = string.Empty;
         public int CaptureIntervalMs { get; init; } = 500;
         public bool AllowLiveMatchTelemetry { get; init; }
+        public bool EnableBotEsp { get; init; }
+        public string BotEspObserverSteamId { get; init; } = string.Empty;
+        public string BotEspEndpoint { get; init; } = "http://127.0.0.1:5106/";
+        public string BotEspToken { get; init; } = string.Empty;
+        public int BotEspCaptureIntervalMs { get; init; } = 100;
         public Dictionary<string, MapCalibration> Maps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
