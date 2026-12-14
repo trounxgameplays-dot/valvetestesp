@@ -42,11 +42,11 @@
                                        FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
                         </StackPanel>
                     </Border>
-                    <Button x:Name="EspBotButton" Content="ESP BOT" Click="EspBotButton_Click"
+                    <Button x:Name="EspBotButton" Content="ESP" Click="EspBotButton_Click"
                             IsEnabled="False" Margin="7,0,0,0" Padding="8,6"
                             Background="#FF16445A" Foreground="#FFE8FBFF"
                             BorderBrush="#FF2A879F" FontSize="8" FontWeight="Bold"
-                            ToolTip="Abre o ESP de bots do servidor privado autorizado. Requer o plugin CounterStrikeSharp e o arquivo bot-esp-server-config.json."/>
+                            ToolTip="Abre o ESP de bots e jogadores visíveis confirmados pelo servidor. Requer o plugin CounterStrikeSharp e o arquivo bot-esp-server-config.json."/>
                 </StackPanel>
             </Grid>
 
@@ -121,7 +121,7 @@
                 <TextBlock Text="GSI LOCAL  ·  DADOS DA SESSÃO"
                            FontSize="8" Foreground="#FF64748B" VerticalAlignment="Center"/>
                 <TextBlock x:Name="HotkeyText" Grid.Column="1"
-                           Text="CTRL+SHIFT+O HUD  ·  CTRL+SHIFT+E ESP BOT  ·  CTRL+SHIFT+Q SAIR"
+                           Text="CTRL+SHIFT+O HUD  ·  CTRL+SHIFT+E ESP  ·  CTRL+SHIFT+Q SAIR"
                            FontSize="7" Foreground="#FF64748B" HorizontalAlignment="Right"
                            VerticalAlignment="Center"/>
             </Grid>
