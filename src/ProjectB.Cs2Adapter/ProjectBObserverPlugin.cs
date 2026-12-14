@@ -129,6 +129,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             Logger.LogError(exception, "Project B adapter could not start. Check the local config file and CounterStrikeSharp version.");
             _httpClient?.Dispose();
             _httpClient = null;
+            _botEspHttpClient?.Dispose();
+            _botEspHttpClient = null;
+            _shutdown?.Cancel();
             _shutdown?.Dispose();
             _shutdown = null;
         }
@@ -1050,7 +1053,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
 
         if (config.EnableBotEsp)
         {
-            if (config.BotEspObserverSteamId.Length is < 15 or > 20 ||
+            if (string.IsNullOrWhiteSpace(config.BotEspObserverSteamId) ||
+                config.BotEspObserverSteamId.Length is < 15 or > 20 ||
                 config.BotEspObserverSteamId.Any(character => !char.IsAsciiDigit(character)))
                 throw new InvalidOperationException("botEspObserverSteamId must be the numeric SteamID of the human observer.");
             if (string.IsNullOrWhiteSpace(config.BotEspToken) || config.BotEspToken.Length < 32)
