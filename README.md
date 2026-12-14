@@ -1,24 +1,27 @@
 # Project B — Server Observer
 
-Command 3/10 · Real CS2 server adapter  
-Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeSharp plugin
+Command 4/10 · Authenticated real-time server telemetry  
+Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
 
-Project B is an operator-facing server-observability application. It displays snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. It does not attach to the CS2 client process, inspect client memory, inject code, install drivers, or draw over the game window.
+Project B is an operator-facing server-observability application. It displays real snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. The application does not attach to, read or write the CS2 client process, does not inject into the game, and does not install drivers or in-game overlays.
 
-## Delivered in Commands 1–3
+## Delivered in Commands 1–4
 
-- WPF desktop dashboard, authenticated ASP.NET Core API and shared versioned telemetry contract.
-- Roster search, team filters, selected-player focus, direction markers and live/stale diagnostics.
-- CS2 CounterStrikeSharp plugin reading real server-side player controller/pawn state.
-- Server-scoped pseudonymous player identifiers; raw Steam identifiers are not sent to the API.
-- Real map-coordinate calibration is mandatory before coordinates are exported. No mock players, sample telemetry or guessed map bounds are used.
-- Server identity pinning, bearer authentication, HTTPS requirement for remote telemetry and Windows x64 CI artifacts.
+- WPF desktop dashboard, authenticated ASP.NET Core API and versioned telemetry contract.
+- CounterStrikeSharp plugin reading real player controller/pawn state on the dedicated server.
+- Server-scoped HMAC pseudonymous player identifiers; raw Steam identifiers are not sent to the API.
+- Real per-map coordinate calibration; no mock players, fabricated positions or guessed map bounds.
+- Bearer-token authentication, server identity binding, and HTTPS for remote telemetry.
+- SignalR push transport from the API to the desktop, with server-scoped groups and 10-second keepalive heartbeat.
+- Automatic reconnect with capped retry delays and indefinite manual retry after automatic reconnect attempts are exhausted.
+- Low-frequency HTTP fallback for API/snapshot diagnostics.
+- Windows x64 CI build and packaged server plugin.
 
 ## Requirements
 
-- Windows 11 x64 and .NET 10 SDK/runtime for the desktop/API.
-- A CS2 dedicated server with Metamod:Source and CounterStrikeSharp installed, using the runtime compatible with CounterStrikeSharp API 1.0.381.
-- HTTPS access from the game server to the Project B API. Loopback HTTP is allowed only when both run on the same machine.
+- Windows 11 x64 and .NET 10 SDK/runtime for the API and desktop.
+- A CS2 dedicated server with Metamod:Source and CounterStrikeSharp installed, using the runtime compatible with CounterStrikeSharp.API 1.0.381.
+- HTTPS access from the game server and operator workstation to the Project B API. Loopback HTTP is allowed only when all components run on the same machine.
 
 Install .NET 10 SDK:
 ```powershell
@@ -27,7 +30,7 @@ winget install --id Microsoft.DotNet.SDK.10 -e
 
 ## First run: API and desktop
 
-Use the same high-entropy secret for the API and the private server-side adapter configuration. Set the server identity consistently:
+Use the same high-entropy token on the API, the server plugin and the desktop operator workstation. Set the server identity consistently:
 
 ```powershell
 $env:PROJECTB_API_TOKEN = 'replace-with-a-long-random-secret-32-chars-minimum'
@@ -45,23 +48,25 @@ Terminal 2:
 dotnet run --project .\src\ProjectB.Desktop\ProjectB.Desktop.csproj
 ```
 
-The API binds to loopback at 127.0.0.1:5098 by default. It refuses to start when the token is absent or shorter than 32 characters. It accepts snapshots only after PROJECTB_SERVER_ID has been configured.
+The API binds to loopback at 127.0.0.1:5098 by default. It requires a 32+ character token and a configured PROJECTB_SERVER_ID. The desktop connects to `/hubs/telemetry` using SignalR; its `DATA PIPELINE` card shows transport status and heartbeat timing.
 
 ## CS2 server plugin
 
-Build the repository or download the ProjectB-Windows-x64 workflow artifact. In cs2-adapter/, copy ProjectB.Cs2Adapter.dll, ProjectB.Contracts.dll and ProjectB.Cs2Adapter.deps.json together into:
+Install the plugin output from the ProjectB-Windows-x64 artifact into:
 
 `game/csgo/addons/counterstrikesharp/plugins/ProjectB.Cs2Adapter/`
 
-Copy server-config/ProjectBObserver.example.json to:
+Copy `server-config/ProjectBObserver.example.json` to:
 
 `game/csgo/addons/counterstrikesharp/configs/ProjectBObserver.json`
 
-Edit that local file with the API HTTPS URL, 32+ character token, server ID and match ID. Do not commit the real file or send the token in chat. Live export is disabled by default. Enable it only on a private server you own or administer, and only after adding measured world-coordinate bounds for each map.
+Edit that server-local file with the API URL, 32+ character token, server ID and match ID. Do not commit the real file or send the token in chat. Live export is disabled by default. Enable it only on a private server you own or administer, and only after adding measured world-coordinate bounds for each map.
 
-## API contract
+## Real-time transport
 
-POST /api/v1/snapshot requires Authorization: Bearer token and X-ProjectB-ServerId. The server ID header, JSON body and API host configuration must all match. Remote requests require HTTPS. The JSON structure is documented in docs/TELEMETRY-CONTRACT.md.
+The CounterStrikeSharp adapter continues to post authorized server snapshots to `POST /api/v1/snapshot`. The API validates and stores each accepted snapshot, then publishes it through SignalR to the matching server-ID group. The WPF desktop subscribes to the push stream and retains HTTP polling at a five-second interval as a fallback.
+
+The SignalR hub requires both the bearer token and `X-ProjectB-ServerId`. Its server-side heartbeat interval is 10 seconds and its client timeout is 35 seconds. The desktop reconnects automatically, then continues manual retries at a maximum 30-second interval. Remote connections must use HTTPS.
 
 ## Build and tests
 
@@ -69,12 +74,10 @@ POST /api/v1/snapshot requires Authorization: Bearer token and X-ProjectB-Server
 dotnet restore ProjectB.sln
 dotnet run --project .\tests\ProjectB.SmokeTests\ProjectB.SmokeTests.csproj
 dotnet publish .\src\ProjectB.Cs2Adapter\ProjectB.Cs2Adapter.csproj -c Release -o artifacts/cs2-adapter
+dotnet publish .\src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj -c Release -o artifacts/api
+dotnet publish .\src\ProjectB.Desktop\ProjectB.Desktop.csproj -c Release -o artifacts/desktop
 ```
 
-Build outputs are uploaded by GitHub Actions as ProjectB-Windows-x64. To create the optional Inno Setup installer, first publish the API and desktop, install Inno Setup 6, then run:
+GitHub Actions uploads the Windows x64 API, desktop and server plugin together as `ProjectB-Windows-x64`. See `docs/COMMAND-4.md` for transport details, `docs/COMMAND-3.md` for server installation, `docs/TELEMETRY-CONTRACT.md` for the wire format and `docs/SECURITY.md` for deployment guidance.
 
-```powershell
-& 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' .\installer\ProjectB.iss
-```
-
-See docs/ROADMAP.md for the ten-command plan, docs/COMMAND-3.md for server installation, docs/TELEMETRY-CONTRACT.md for the wire format and docs/SECURITY.md for deployment guidance. A real connection is verified only after the plugin is installed and configured on the authorized server.
+A green CI build verifies compilation and packaging. It does not claim a live server connection until the plugin is installed and configured on an authorized dedicated server.
