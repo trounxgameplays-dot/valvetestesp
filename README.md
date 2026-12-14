@@ -1,6 +1,6 @@
 # Project B — HUD e ESP
 
-**Overlay 0.13.0** · Windows x64 · .NET 10 · WPF
+**Overlay 0.14.0** · Windows x64 · .NET 10 · WPF
 
 O Project B mantém dois canais independentes:
 
@@ -11,8 +11,8 @@ O overlay é externo e transparente. Não lê nem escreve a memória do processo
 
 ## Distribuição
 
-- `ProjectB-Overlay-0.13.0.exe`: executável autocontido Windows x64.
-- `ProjectB-Overlay-Package-0.13.0.zip`: executável, plugin CounterStrikeSharp, scripts de instalação/diagnóstico e documentação.
+- `ProjectB-Overlay-0.14.0.exe`: executável autocontido Windows x64.
+- `ProjectB-Overlay-Package-0.14.0.zip`: executável, plugin CounterStrikeSharp, scripts de instalação/diagnóstico e documentação.
 
 ## HUD GSI
 
