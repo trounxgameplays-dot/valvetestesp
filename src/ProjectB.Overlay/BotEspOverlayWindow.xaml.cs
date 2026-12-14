@@ -13,8 +13,8 @@ using ProjectB.Contracts;
 namespace ProjectB.Overlay;
 
 /// <summary>
-/// Transparent screen-space overlay. It receives only validated enemy-bot entities
-/// from the authorized dedicated-server Bot ESP feed. No client process is inspected.
+/// Transparent screen-space overlay. It receives enemy bots and only human players whose
+/// full-body line of sight was confirmed by the dedicated server. No client process is inspected.
 /// </summary>
 public partial class BotEspOverlayWindow : Window
 {
@@ -90,53 +90,85 @@ public partial class BotEspOverlayWindow : Window
             return;
         }
 
-        if (snapshot.EnemyBots.Count == 0)
+        var botCount = snapshot.EnemyBots.Count;
+        var playerCount = snapshot.VisibleEnemyPlayers.Count;
+        if (botCount == 0 && playerCount == 0)
         {
-            AddStatus($"{snapshot.ObserverDisplayName}  ·  NENHUM BOT INIMIGO VIVO");
+            AddStatus(`${snapshot.ObserverDisplayName}  ·  NENHUM ALVO VISÍVEL`);
             return;
         }
 
-        AddStatus($"{snapshot.ObserverDisplayName}  ·  BOT ESP  ·  {snapshot.EnemyBots.Count} BOTS");
+        AddStatus(`${snapshot.ObserverDisplayName}  ·  ${botCount} BOTS  ·  ${playerCount} PLAYERS VISÍVEIS`);
 
         var width = ActualWidth > 0 ? ActualWidth : SystemParameters.VirtualScreenWidth;
         var height = ActualHeight > 0 ? ActualHeight : SystemParameters.VirtualScreenHeight;
         foreach (var bot in snapshot.EnemyBots)
+            DrawTarget(snapshot.Camera, bot, "BOT", width, height);
+
+        foreach (var player in snapshot.VisibleEnemyPlayers)
         {
-            if (!TryProjectBot(snapshot.Camera, bot, width, height, out var rect))
-                continue;
-
-            var brush = string.Equals(bot.Team, "CT", StringComparison.Ordinal)
-                ? CtBrush
-                : TBrush;
-
-            var box = new Rectangle
+            var target = new BotEspTarget
             {
-                Width = rect.Width,
-                Height = rect.Height,
-                Stroke = brush,
-                StrokeThickness = 2,
-                Fill = new SolidColorBrush(Color.FromArgb(15, 255, 255, 255)),
-                IsHitTestVisible = false
+                BotId = player.PlayerId,
+                DisplayName = player.DisplayName,
+                Team = player.Team,
+                OriginX = player.OriginX,
+                OriginY = player.OriginY,
+                OriginZ = player.OriginZ,
+                MinsX = player.MinsX,
+                MinsY = player.MinsY,
+                MinsZ = player.MinsZ,
+                MaxsX = player.MaxsX,
+                MaxsY = player.MaxsY,
+                MaxsZ = player.MaxsZ,
+                Health = player.Health,
+                IsAlive = player.IsAlive
             };
-            Canvas.SetLeft(box, rect.Left);
-            Canvas.SetTop(box, rect.Top);
-            OverlayCanvas.Children.Add(box);
-
-            var label = new TextBlock
-            {
-                Text = $"BOT  {bot.DisplayName}  ·  HP {bot.Health}",
-                Foreground = brush,
-                Background = new SolidColorBrush(Color.FromArgb(185, 10, 18, 32)),
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 13,
-                FontWeight = FontWeights.Bold,
-                Padding = new Thickness(5, 2, 5, 2),
-                IsHitTestVisible = false
-            };
-            Canvas.SetLeft(label, Math.Max(0, rect.Left));
-            Canvas.SetTop(label, Math.Max(30, rect.Top - 25));
-            OverlayCanvas.Children.Add(label);
+            DrawTarget(snapshot.Camera, target, "PLAYER", width, height);
         }
+    }
+
+    private void DrawTarget(
+        BotEspCamera camera,
+        BotEspTarget target,
+        string kind,
+        double width,
+        double height)
+    {
+        if (!TryProjectBot(camera, target, width, height, out var rect))
+            return;
+
+        var brush = string.Equals(target.Team, "CT", StringComparison.Ordinal)
+            ? CtBrush
+            : TBrush;
+
+        var box = new Rectangle
+        {
+            Width = rect.Width,
+            Height = rect.Height,
+            Stroke = brush,
+            StrokeThickness = 2,
+            Fill = new SolidColorBrush(Color.FromArgb(15, 255, 255, 255)),
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(box, rect.Left);
+        Canvas.SetTop(box, rect.Top);
+        OverlayCanvas.Children.Add(box);
+
+        var label = new TextBlock
+        {
+            Text = `${kind}  ${target.DisplayName}  ·  HP ${target.Health}`,
+            Foreground = brush,
+            Background = new SolidColorBrush(Color.FromArgb(185, 10, 18, 32)),
+            FontFamily = new FontFamily("Segoe UI"),
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Padding = new Thickness(5, 2, 5, 2),
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(label, Math.Max(0, rect.Left));
+        Canvas.SetTop(label, Math.Max(30, rect.Top - 25));
+        OverlayCanvas.Children.Add(label);
     }
 
     private static bool TryProjectBot(
