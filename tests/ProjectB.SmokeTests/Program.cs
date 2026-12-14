@@ -51,6 +51,89 @@ Assert(!gsiParser.TryApply("{invalid", gsiToken, out _, out var gsiJsonError) &&
        gsiJsonError == "invalid_json",
     "The GSI parser must reject malformed JSON without crashing.");
 
+
+var validBotEsp = new BotEspSnapshot
+{
+    ServerId = "private-test-server",
+    MatchId = "bot-lab-0001",
+    MapName = "de_mirage",
+    Tick = 512,
+    CapturedAtUtc = DateTimeOffset.UtcNow,
+    ObserverSteamId = "76561198000000001",
+    ObserverDisplayName = "LocalObserver",
+    ObserverTeam = "CT",
+    Camera = new BotEspCamera
+    {
+        X = 120,
+        Y = -80,
+        Z = 68,
+        Pitch = -2,
+        Yaw = 90,
+        FieldOfView = 90
+    },
+    EnemyBots = new[]
+    {
+        new BotEspTarget
+        {
+            BotId = "bot-slot:4",
+            DisplayName = "BOT RIFLE",
+            Team = "T",
+            OriginX = 420,
+            OriginY = -130,
+            OriginZ = 0,
+            MinsX = -16,
+            MinsY = -16,
+            MinsZ = 0,
+            MaxsX = 16,
+            MaxsY = 16,
+            MaxsZ = 72,
+            Health = 100,
+            IsAlive = true
+        }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(validBotEsp).Count == 0,
+    "A server-sourced bot-only snapshot with an enemy bot and one human observer camera should pass validation.");
+
+var serializedBotEsp = JsonSerializer.Serialize(validBotEsp);
+var restoredBotEsp = JsonSerializer.Deserialize<BotEspSnapshot>(serializedBotEsp);
+Assert(restoredBotEsp is not null &&
+       BotEspSnapshotValidator.Validate(restoredBotEsp).Count == 0 &&
+       restoredBotEsp.EnemyBots.Count == 1 &&
+       restoredBotEsp.ObserverSteamId == validBotEsp.ObserverSteamId,
+    "Bot ESP snapshots must preserve the observer identity, camera and bot-only target list through JSON.");
+
+var humanAsBotEspTarget = validBotEsp with
+{
+    EnemyBots = new[]
+    {
+        validBotEsp.EnemyBots[0] with { BotId = "player-steamid-76561198000000002" }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(humanAsBotEspTarget).Any(error => error.Contains("bot-slot")),
+    "The Bot ESP contract must reject target IDs that are not explicitly bot-slot identifiers.");
+
+var sameTeamBotEspTarget = validBotEsp with
+{
+    EnemyBots = new[]
+    {
+        validBotEsp.EnemyBots[0] with { Team = "CT" }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(sameTeamBotEspTarget).Any(error => error.Contains("opposing team")),
+    "The Bot ESP contract must reject bots on the observer's own team.");
+
+var deadBotEspTarget = validBotEsp with
+{
+    EnemyBots = new[]
+    {
+        validBotEsp.EnemyBots[0] with { Health = 0, IsAlive = false }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(deadBotEspTarget).Any(error => error.Contains("living bots")),
+    "The live Bot ESP contract must reject dead targets.");
+
+
 var validPlayer = new PlayerSnapshot
 {
     PlayerId = "p1",
