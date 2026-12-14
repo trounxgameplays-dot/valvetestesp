@@ -8,10 +8,10 @@ static void Assert(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-const signingSecret = "projectb-smoke-test-signing-secret-32chars";
+const string signingSecret = "projectb-smoke-test-signing-secret-32chars";
 var signedBody = Encoding.UTF8.GetBytes("{\"serverId\":\"private-test-server\",\"tick\":100}");
 var signedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-const signedNonce = "0123456789abcdef0123456789abcdef";
+const string signedNonce = "0123456789abcdef0123456789abcdef";
 var validSignature = RequestSigning.CreateSignature(
     signingSecret, signedAt, signedNonce, "POST", "/api/v1/snapshot",
     "private-test-server", signedBody);
