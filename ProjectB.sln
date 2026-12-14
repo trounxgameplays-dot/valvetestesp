@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.Desktop", "src\Pro
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.SmokeTests", "tests\ProjectB.SmokeTests\ProjectB.SmokeTests.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB.Cs2Adapter", "src\ProjectB.Cs2Adapter\ProjectB.Cs2Adapter.csproj", "{A91E5A2D-2901-4D77-A478-1D0E1E1B0A05}"
+EndProject
 Global
  GlobalSection(SolutionConfigurationPlatforms) = preSolution
   Debug|Any CPU = Debug|Any CPU
@@ -32,5 +34,9 @@ Global
   {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Debug|Any CPU.Build.0 = Debug|Any CPU
   {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Release|Any CPU.ActiveCfg = Release|Any CPU
   {A91E5A2D-2901-4D77-A478-1D0E1E1B0A04}.Release|Any CPU.Build.0 = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A05}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A05}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A05}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {A91E5A2D-2901-4D77-A478-1D0E1E1B0A05}.Release|Any CPU.Build.0 = Release|Any CPU
  EndGlobalSection
 EndGlobal
