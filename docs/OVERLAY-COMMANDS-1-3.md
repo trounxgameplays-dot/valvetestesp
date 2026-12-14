@@ -37,3 +37,11 @@ The overlay may require CS2 to run in borderless/windowed mode. A desktop topmos
 ## Known test boundary
 
 Automated parser tests and the Windows build do not replace a live local CS2 launch. The user's first test confirms the actual installed CS2 build, Windows permissions, GSI payload and display mode.
+
+
+## ESP Lab — cenário sintético offline
+
+- Atalho global: Ctrl+Shift+E abre/oculta a janela ESP Lab.
+- Dentro da janela, o botão **ATIVAR ESP** ou F1 revela dois alvos fictícios atrás de obstáculos, com caixas 2D e linhas de referência.
+- R reposiciona a cena; Esc fecha a janela de laboratório.
+- A cena usa posições sintéticas locais e não altera a integração GSI nem recebe dados de entidades do jogo.
