@@ -94,11 +94,11 @@ public partial class BotEspOverlayWindow : Window
         var playerCount = snapshot.VisibleEnemyPlayers.Count;
         if (botCount == 0 && playerCount == 0)
         {
-            AddStatus(`${snapshot.ObserverDisplayName}  ·  NENHUM ALVO VISÍVEL`);
+            AddStatus($"{snapshot.ObserverDisplayName}  ·  NENHUM ALVO VISÍVEL");
             return;
         }
 
-        AddStatus(`${snapshot.ObserverDisplayName}  ·  ${botCount} BOTS  ·  ${playerCount} PLAYERS VISÍVEIS`);
+        AddStatus($"{snapshot.ObserverDisplayName}  ·  {botCount} BOTS  ·  {playerCount} PLAYERS VISÍVEIS");
 
         var width = ActualWidth > 0 ? ActualWidth : SystemParameters.VirtualScreenWidth;
         var height = ActualHeight > 0 ? ActualHeight : SystemParameters.VirtualScreenHeight;
