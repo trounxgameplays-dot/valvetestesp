@@ -34,13 +34,20 @@
                                FontSize="9" FontWeight="SemiBold"
                                Foreground="{StaticResource HudMuted}" Margin="0,2,0,0"/>
                 </StackPanel>
-                <Border Grid.Column="2" Background="#FF1E293B" CornerRadius="6" Padding="8,5" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#FFF59E0B" Margin="0,0,6,0"/>
-                        <TextBlock x:Name="StatusText" Text="AGUARDANDO GSI" FontSize="9"
-                                   FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
-                    </StackPanel>
-                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#FF1E293B" CornerRadius="6" Padding="8,5" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#FFF59E0B" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="StatusText" Text="AGUARDANDO GSI" FontSize="9"
+                                       FontWeight="Bold" Foreground="{StaticResource HudMuted}"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="EspBotButton" Content="ESP BOT" Click="EspBotButton_Click"
+                            IsEnabled="False" Margin="7,0,0,0" Padding="8,6"
+                            Background="#FF16445A" Foreground="#FFE8FBFF"
+                            BorderBrush="#FF2A879F" FontSize="8" FontWeight="Bold"
+                            ToolTip="Abre o ESP de bots do servidor privado autorizado. Requer o plugin CounterStrikeSharp e o arquivo bot-esp-server-config.json."/>
+                </StackPanel>
             </Grid>
 
             <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -114,7 +121,7 @@
                 <TextBlock Text="GSI LOCAL  ·  DADOS DA SESSÃO"
                            FontSize="8" Foreground="#FF64748B" VerticalAlignment="Center"/>
                 <TextBlock x:Name="HotkeyText" Grid.Column="1"
-                           Text="CTRL+SHIFT+O HUD  ·  CTRL+SHIFT+E ESP LAB  ·  CTRL+SHIFT+Q SAIR"
+                           Text="CTRL+SHIFT+O HUD  ·  CTRL+SHIFT+E ESP BOT  ·  CTRL+SHIFT+Q SAIR"
                            FontSize="7" Foreground="#FF64748B" HorizontalAlignment="Right"
                            VerticalAlignment="Center"/>
             </Grid>
