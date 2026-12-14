@@ -1,7 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ProjectB.Contracts;
 
 namespace ProjectB.Overlay;
@@ -16,15 +16,21 @@ public partial class MainWindow : Window
     private const int VkO = 0x4F;
     private const int VkQ = 0x51;
     private HwndSource? _source;
+    private GsiHttpReceiver? _receiver;
+    private readonly GsiStateAccumulator _accumulator = new();
+    private readonly DispatcherTimer _freshnessTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private string _gsiToken = string.Empty;
+    private DateTimeOffset? _lastGsiUpdateUtc;
     private bool _hasGsiState;
 
     public MainWindow()
     {
         InitializeComponent();
-        SetDisconnected("AGUARDANDO GSI");
+        SetDisconnected("INICIANDO RECEPTOR LOCAL");
+        _freshnessTimer.Tick += FreshnessTimer_Tick;
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Left = Math.Max(0, SystemParameters.PrimaryScreenWidth - Width - 28);
         Top = 74;
@@ -34,10 +40,62 @@ public partial class MainWindow : Window
         RegisterHotKey(handle, HotkeyToggle, ModControl | ModShift, VkO);
         RegisterHotKey(handle, HotkeyQuit, ModControl | ModShift, VkQ);
         ApplyClickThroughStyle(handle);
+
+        try
+        {
+            _gsiToken = GsiIntegrationInstaller.GetOrCreateToken();
+            _receiver = new GsiHttpReceiver();
+            await _receiver.StartAsync(HandleGsiPayloadAsync);
+            _freshnessTimer.Start();
+
+            var install = await GsiIntegrationInstaller.EnsureInstalledAsync(_gsiToken);
+            if (!install.Success)
+            {
+                SetReceiverError(install.Message);
+                return;
+            }
+
+            StatusText.Text = "GSI ATIVO · ABRA O CS2";
+            StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+            MapText.Text = "GSI PROJECT B INSTALADO  ·  PORTA 5105";
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            SetReceiverError("PORTA 5105 OCUPADA · FECHE OUTRO OVERLAY");
+        }
+        catch (Exception exception)
+        {
+            SetReceiverError($"FALHA AO INICIAR: {exception.Message}");
+        }
+    }
+
+    private async Task<bool> HandleGsiPayloadAsync(string json)
+    {
+        if (!_accumulator.TryApply(json, _gsiToken, out var snapshot, out _))
+            return false;
+
+        _lastGsiUpdateUtc = DateTimeOffset.UtcNow;
+        await Dispatcher.InvokeAsync(() => ApplySnapshot(snapshot));
+        return true;
+    }
+
+    private void FreshnessTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_lastGsiUpdateUtc is null)
+            return;
+        if (DateTimeOffset.UtcNow - _lastGsiUpdateUtc.Value > TimeSpan.FromSeconds(18))
+        {
+            _lastGsiUpdateUtc = null;
+            SetDisconnected("CS2 DESCONECTADO");
+        }
     }
 
     private void Window_Closed(object? sender, EventArgs e)
     {
+        _freshnessTimer.Stop();
+        if (_receiver is not null)
+            _ = _receiver.DisposeAsync();
+
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero)
         {
@@ -100,7 +158,7 @@ public partial class MainWindow : Window
 
     public void SetReceiverError(string message)
     {
-        StatusText.Text = "ERRO NO RECEPTOR";
+        StatusText.Text = "CONFIGURAÇÃO NECESSÁRIA";
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(248, 113, 113));
         MapText.Text = message;
     }
@@ -135,15 +193,17 @@ public partial class MainWindow : Window
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow));
     }
 
-    [DllImport("user32.dll", SetLastError = true)]
+    private void FreshnessTimer_Tick_Reserved() { }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, int vk);
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 }
