@@ -1,0 +1,12 @@
+param([string]$Token = '')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($Token)) { $Token = Read-Host 'Enter a shared API token (32+ characters)' }
+if ($Token.Length -lt 32) { throw 'Token must contain at least 32 characters.' }
+$env:PROJECTB_API_TOKEN = $Token
+$env:ASPNETCORE_URLS = 'http://127.0.0.1:5098'
+Push-Location $root
+try {
+    dotnet run --project .\src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj
+}
+finally { Pop-Location }
