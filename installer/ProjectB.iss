@@ -7,12 +7,12 @@
 AppId={{A1D51A8D-24C1-4B91-91CF-2E5A3A9A0101}
 AppName={#AppName}
 AppVersion={#AppVersion}
-DefaultDirName={autopf}\ProjectB Server Observer
+DefaultDirName={localappdata}\Programs\ProjectB Server Observer
 DefaultGroupName={#AppName}
 OutputDir=output
 OutputBaseFilename=ProjectB-Setup-x64
 ArchitecturesInstallIn64BitMode=x64
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
