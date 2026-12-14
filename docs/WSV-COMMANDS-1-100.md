@@ -163,7 +163,7 @@
 
 1. Usar scripts/Inspect-CS2ClientModule.ps1 para produzir o JSON estático de client.dll.
 2. Usar scripts/Test-WSVEnvironment.ps1 para registrar o estado de portas, GSI, processo e plugin.
-3. Usar scripts/Test-ProjectBOverlayLaunch.ps1 -ExePath '<caminho do ProjectB-Overlay-0.13.0.exe>' para verificar inicialização no Windows.
+3. Usar scripts/Test-ProjectBOverlayLaunch.ps1 -ExePath '<caminho do ProjectB-Overlay-0.14.0.exe>' para verificar inicialização no Windows.
 4. Executar a build da branch WSV e guardar run ID, conclusão e artefatos.
 5. Só então avançar para os comandos 31–40 com teste real do overlay em Windows.
 
