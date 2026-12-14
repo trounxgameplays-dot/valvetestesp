@@ -1,4 +1,4 @@
-name: Build Windows x64 — Project B 0.12.0
+name: Build Windows x64 — Project B 0.13.0
 on:
   push:
     branches: [ main ]
@@ -55,8 +55,13 @@ jobs:
             "artifacts/cs2-adapter/ProjectB.Cs2Adapter.dll",
             "artifacts/cs2-adapter/ProjectB.Contracts.dll",
             "artifacts/server-config/ProjectBObserver.example.json",
+            "artifacts/server-config/ProjectBObserver.BotEspOnly.example.json",
             "artifacts/scripts/Configure-ProjectB.ps1",
-            "artifacts/docs/DEPLOYMENT-CHECKLIST.md"
+            "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1",
+            "artifacts/docs/BOT-ESP-SETUP.md",
+            "artifacts/docs/DEPLOYMENT-CHECKLIST.md",
+            "artifacts/cs2-adapter/ProjectB.Cs2Adapter.dll",
+            "artifacts/cs2-adapter/ProjectB.Contracts.dll"
           )
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
@@ -69,7 +74,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $overlay = "artifacts/release/ProjectB-Overlay-0.12.0.exe"
+          $overlay = "artifacts/release/ProjectB-Overlay-0.13.0.exe"
           if (-not (Test-Path "artifacts/overlay/ProjectB.Overlay.exe")) { throw "Overlay executable missing." }
           Copy-Item "artifacts/overlay/ProjectB.Overlay.exe" $overlay
           if ((Get-Item $overlay).Length -lt 5MB) { throw "Overlay executable is unexpectedly small." }
@@ -79,19 +84,28 @@ jobs:
           Copy-Item "artifacts/docs/OVERLAY-COMMANDS-1-3.md" artifacts/package/
           Copy-Item "artifacts/docs/OVERLAY-COMMANDS-4-5.md" artifacts/package/
           Copy-Item "artifacts/docs/OVERLAY-ROADMAP.md" artifacts/package/
-          Copy-Item "artifacts/docs/ESP-LAB.md" artifacts/package/
+          Copy-Item "artifacts/docs/BOT-ESP-SETUP.md" artifacts/package/
           Copy-Item "artifacts/README.md" artifacts/package/README.md
-          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.12.0.zip -CompressionLevel Optimal
 
-          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.12.0.zip")) {
+          New-Item -ItemType Directory -Force -Path artifacts/package/server-plugin, artifacts/package/server-config, artifacts/package/scripts | Out-Null
+          Copy-Item "artifacts/cs2-adapter/ProjectB.Cs2Adapter.dll" artifacts/package/server-plugin/
+          Copy-Item "artifacts/cs2-adapter/ProjectB.Contracts.dll" artifacts/package/server-plugin/
+          if (Test-Path "artifacts/cs2-adapter/ProjectB.Cs2Adapter.deps.json") {
+            Copy-Item "artifacts/cs2-adapter/ProjectB.Cs2Adapter.deps.json" artifacts/package/server-plugin/
+          }
+          Copy-Item "artifacts/server-config/ProjectBObserver.BotEspOnly.example.json" artifacts/package/server-config/
+          Copy-Item "artifacts/scripts/Merge-ProjectB-BotEspConfig.ps1" artifacts/package/scripts/
+          Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.13.0.zip -CompressionLevel Optimal
+
+          if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip")) {
             throw "Overlay package ZIP was not produced."
           }
           Get-FileHash $overlay -Algorithm SHA256 | Format-List
-          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.12.0.zip" -Algorithm SHA256 | Format-List
+          Get-FileHash "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip" -Algorithm SHA256 | Format-List
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ProjectB-Overlay-0.12.0
+          name: ProjectB-Overlay-0.13.0
           path: artifacts/
           if-no-files-found: error
           retention-days: 90
