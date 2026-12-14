@@ -5,7 +5,7 @@ Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeS
 
 Project B is an operator-facing server-observability application. It displays real snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. The application does not attach to, read or write the CS2 client process, does not inject into the game, and does not install drivers or in-game overlays.
 
-## Delivered in Commands 1–5
+## Delivered in Commands 1–7
 
 - WPF desktop dashboard, authenticated ASP.NET Core API and versioned telemetry contract.
 - CounterStrikeSharp plugin reading real player controller/pawn state on the dedicated server.

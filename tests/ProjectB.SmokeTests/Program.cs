@@ -241,4 +241,115 @@ Assert(MatchEventBatchValidator.Validate(unsupportedEventBatch)
         .Any(error => error.Contains("unsupported type", StringComparison.Ordinal)),
     "Only the documented dedicated-server event types must be accepted.");
 
-Console.WriteLine("Project B snapshot, match-event and measured map-calibration smoke tests passed.");
+
+var detectionOptions = new DetectionOptions
+{
+    KillBurstMinimum = 3,
+    KillBurstWindowTicks = 160,
+    DamageBurstMinimum = 4,
+    DamageBurstWindowTicks = 64,
+    HeadshotSampleMinimum = 5,
+    HeadshotRatioMinimum = 0.8
+};
+var detectionEngine = new DetectionEngine(detectionOptions);
+var detectionEvents = new[]
+{
+    new MatchEvent
+    {
+        EventId = "kill-01", Sequence = 1, ServerId = "private-test-server",
+        MatchId = "match-detection", MapName = "de_example",
+        Type = MatchEventTypes.PlayerDied, Tick = 100,
+        OccurredAtUtc = DateTimeOffset.UtcNow, RoundNumber = 2,
+        ActorPlayerId = "pseudo-attacker", ActorDisplayName = "Attacker",
+        Description = "Attacker eliminou Target 1", Headshot = true
+    },
+    new MatchEvent
+    {
+        EventId = "kill-02", Sequence = 2, ServerId = "private-test-server",
+        MatchId = "match-detection", MapName = "de_example",
+        Type = MatchEventTypes.PlayerDied, Tick = 150,
+        OccurredAtUtc = DateTimeOffset.UtcNow, RoundNumber = 2,
+        ActorPlayerId = "pseudo-attacker", ActorDisplayName = "Attacker",
+        Description = "Attacker eliminou Target 2", Headshot = true
+    },
+    new MatchEvent
+    {
+        EventId = "kill-03", Sequence = 3, ServerId = "private-test-server",
+        MatchId = "match-detection", MapName = "de_example",
+        Type = MatchEventTypes.PlayerDied, Tick = 190,
+        OccurredAtUtc = DateTimeOffset.UtcNow, RoundNumber = 2,
+        ActorPlayerId = "pseudo-attacker", ActorDisplayName = "Attacker",
+        Description = "Attacker eliminou Target 3", Headshot = false
+    }
+};
+var generatedSignals = detectionEngine.Evaluate(detectionEvents);
+Assert(generatedSignals.Any(signal => signal.RuleId == "rapid_kill_cluster"),
+    "The configured rapid elimination threshold should produce an explainable review signal.");
+var killSignal = generatedSignals.Single(signal => signal.RuleId == "rapid_kill_cluster");
+Assert(killSignal.Evidence.Count == 3 &&
+       killSignal.Evidence[0].EventId == "kill-01" &&
+       killSignal.FirstTick == 100 &&
+       killSignal.LastTick == 190,
+    "A detection signal must retain its exact event IDs and server-tick evidence.");
+Assert(killSignal.ReviewStatus == DetectionReviewStatuses.Pending &&
+       !string.IsNullOrWhiteSpace(killSignal.Limitations) &&
+       !string.IsNullOrWhiteSpace(killSignal.ThresholdSummary),
+    "Signals must start pending and state their threshold and non-verdict limitations.");
+Assert(detectionEngine.Evaluate(new[] { detectionEvents[2] }).Count == 0,
+    "Replayed event IDs must not create duplicate detection signals.");
+
+var damageEngine = new DetectionEngine(detectionOptions);
+var damageEvents = Enumerable.Range(0, 4).Select(index => new MatchEvent
+{
+    EventId = $"damage-{index + 1}",
+    Sequence = index + 1,
+    ServerId = "private-test-server",
+    MatchId = "match-damage",
+    MapName = "de_example",
+    Type = MatchEventTypes.PlayerDamaged,
+    Tick = (ulong)(200 + index * 8),
+    OccurredAtUtc = DateTimeOffset.UtcNow,
+    RoundNumber = 1,
+    ActorPlayerId = "pseudo-attacker",
+    ActorDisplayName = "Attacker",
+    TargetPlayerId = $"pseudo-target-{index}",
+    Description = "Damage event"
+}).ToArray();
+var damageSignals = damageEngine.Evaluate(damageEvents);
+Assert(damageSignals.Any(signal => signal.RuleId == "damage_cadence"),
+    "The configured damage cadence threshold should generate a review signal.");
+
+var headshotEngine = new DetectionEngine(detectionOptions);
+var headshotEvents = Enumerable.Range(0, 5).Select(index => new MatchEvent
+{
+    EventId = $"headshot-{index + 1}",
+    Sequence = index + 1,
+    ServerId = "private-test-server",
+    MatchId = "match-headshot",
+    MapName = "de_example",
+    Type = MatchEventTypes.PlayerDied,
+    Tick = (ulong)(1000 + index * 100),
+    OccurredAtUtc = DateTimeOffset.UtcNow,
+    RoundNumber = index + 1,
+    ActorPlayerId = "pseudo-attacker",
+    ActorDisplayName = "Attacker",
+    Description = "Kill event",
+    Headshot = index < 4
+}).ToArray();
+var headshotSignals = headshotEngine.Evaluate(headshotEvents);
+Assert(headshotSignals.Any(signal => signal.RuleId == "headshot_concentration"),
+    "The minimum sample and configured headshot ratio should produce a review signal.");
+Assert(DetectionReviewStatuses.IsSupported(DetectionReviewStatuses.Pending) &&
+       DetectionReviewStatuses.IsSupported(DetectionReviewStatuses.Reviewed) &&
+       DetectionReviewStatuses.IsSupported(DetectionReviewStatuses.FalsePositive) &&
+       !DetectionReviewStatuses.IsSupported("confirmed_cheater"),
+    "The review workflow should support pending, reviewed and false-positive states only.");
+
+var rules = detectionEngine.GetRules();
+Assert(rules.Count == 3 && rules.All(rule =>
+        !string.IsNullOrWhiteSpace(rule.Trigger) &&
+        !string.IsNullOrWhiteSpace(rule.DefaultThreshold) &&
+        !string.IsNullOrWhiteSpace(rule.Limitations)),
+    "Every detection rule must expose its trigger, threshold and limitations.");
+
+Console.WriteLine("Project B snapshot, event, detection, review and map-calibration smoke tests passed.");

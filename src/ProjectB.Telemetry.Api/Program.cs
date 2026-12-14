@@ -19,6 +19,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
 builder.Services.AddSingleton<SnapshotStore>();
 builder.Services.AddSingleton<EventStore>();
+builder.Services.AddSingleton<DetectionStore>();
+builder.Services.AddSingleton<DetectionEngine>();
 builder.Services.AddSignalR(options =>
 {
     options.KeepAliveInterval = TimeSpan.FromSeconds(10);
@@ -89,8 +91,21 @@ app.MapGet("/api/v1/events", (HttpRequest request, EventStore store) =>
     return Results.Ok(store.GetRecent(serverId, matchId, limit));
 });
 
+app.MapGet("/api/v1/detection-rules", (DetectionEngine engine) => Results.Ok(engine.GetRules()));
+
+app.MapGet("/api/v1/detections", (HttpRequest request, DetectionStore store) =>
+{
+    var serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
+    var matchId = request.Query["matchId"].ToString();
+    var limit = int.TryParse(request.Query["limit"], out var requestedLimit)
+        ? Math.Clamp(requestedLimit, 1, 200)
+        : 100;
+    return Results.Ok(store.GetRecent(serverId, matchId, limit));
+});
+
 app.MapPost("/api/v1/snapshot", PublishSnapshotAsync);
 app.MapPost("/api/v1/events/batch", PublishEventsAsync);
+app.MapPost("/api/v1/detections/{signalId}/review", ReviewDetectionAsync);
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 
 app.Run();
@@ -155,6 +170,8 @@ static async Task<IResult> PublishEventsAsync(
     MatchEventBatch batch,
     HttpRequest request,
     EventStore store,
+    DetectionEngine detectionEngine,
+    DetectionStore detectionStore,
     IHubContext<TelemetryHub> hub,
     ILogger<Program> logger,
     CancellationToken cancellationToken)
@@ -183,6 +200,34 @@ static async Task<IResult> PublishEventsAsync(
     }
 
     var acceptedEvents = store.Append(batch!.Events);
+    var createdSignals = detectionStore.AddRange(detectionEngine.Evaluate(acceptedEvents));
+
+    if (createdSignals.Count > 0)
+    {
+        var signalBatch = new DetectionSignalBatch
+        {
+            SchemaVersion = 1,
+            ServerId = expectedServerId,
+            MatchId = batch!.Events[0].MatchId,
+            Signals = createdSignals
+        };
+
+        try
+        {
+            await hub.Clients
+                .Group(TelemetryHub.GroupName(expectedServerId))
+                .SendAsync(TelemetryHub.DetectionsEvent, signalBatch, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Detection signals were stored but their live SignalR broadcast failed.");
+        }
+    }
+
     if (acceptedEvents.Count > 0)
     {
         var acceptedBatch = new MatchEventBatch
@@ -215,4 +260,50 @@ static async Task<IResult> PublishEventsAsync(
     return Results.Accepted(
         "/api/v1/events",
         new { accepted = acceptedEvents.Count, received = batch.Events.Count });
+}
+
+
+static async Task<IResult> ReviewDetectionAsync(
+    string signalId,
+    DetectionReviewUpdate update,
+    HttpRequest request,
+    DetectionStore store,
+    IHubContext<TelemetryHub> hub,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken)
+{
+    var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
+    var headerServerId = request.Headers["X-ProjectB-ServerId"].ToString();
+    if (string.IsNullOrWhiteSpace(expectedServerId) ||
+        !string.Equals(headerServerId, expectedServerId, StringComparison.Ordinal))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (signalId.Length > 80 ||
+        !DetectionReviewStatuses.IsSupported(update.Status) ||
+        update.Note is { Length: > 500 })
+    {
+        return Results.BadRequest(new { error = "invalid_review_payload" });
+    }
+
+    if (!store.TryReview(expectedServerId, signalId, update, out var updated) || updated is null)
+        return Results.NotFound(new { error = "detection_signal_not_found" });
+
+    try
+    {
+        await hub.Clients
+            .Group(TelemetryHub.GroupName(expectedServerId))
+            .SendAsync(TelemetryHub.DetectionReviewEvent, updated, cancellationToken);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+        throw;
+    }
+    catch (Exception exception)
+    {
+        logger.LogWarning(exception, "Detection review {SignalId} was stored, but its live SignalR broadcast failed.", signalId);
+    }
+
+    return Results.Ok(updated);
 }

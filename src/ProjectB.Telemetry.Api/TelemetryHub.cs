@@ -6,6 +6,8 @@ public sealed class TelemetryHub(IConfiguration configuration) : Hub
 {
     public const string SnapshotEvent = "snapshot";
     public const string EventsEvent = "events";
+    public const string DetectionsEvent = "detections";
+    public const string DetectionReviewEvent = "detection_review";
 
     public static string GroupName(string serverId) => $"server:{serverId}";
 

@@ -35,6 +35,10 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<PlayerRow> _players = new();
     private readonly ObservableCollection<EventRow> _events = new();
     private readonly HashSet<string> _knownEventIds = new(StringComparer.Ordinal);
+    private readonly ObservableCollection<DetectionRow> _detections = new();
+    private readonly Dictionary<string, DetectionRow> _detectionRowsById = new(StringComparer.Ordinal);
+    private readonly ObservableCollection<DetectionEvidenceRow> _detectionEvidence = new();
+    private string? _selectedSignalId;
     private ICollectionView? _eventsView;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly string _baseUrl = Environment.GetEnvironmentVariable("PROJECTB_API_URL") ?? "http://127.0.0.1:5098/";
@@ -61,6 +65,8 @@ public partial class MainWindow : Window
         _eventsView = CollectionViewSource.GetDefaultView(_events);
         _eventsView.Filter = FilterEvent;
         EventsList.ItemsSource = _eventsView;
+        DetectionsList.ItemsSource = _detections;
+        DetectionEvidenceList.ItemsSource = _detectionEvidence;
         MapCanvas.MouseLeftButtonDown += MapCanvas_MouseLeftButtonDown;
 
         var configuredMapName = Environment.GetEnvironmentVariable("PROJECTB_MAP_NAME");
@@ -73,6 +79,8 @@ public partial class MainWindow : Window
         var token = Environment.GetEnvironmentVariable("PROJECTB_API_TOKEN");
         if (!string.IsNullOrWhiteSpace(token))
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+        if (!string.IsNullOrWhiteSpace(_serverId))
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-ProjectB-ServerId", _serverId);
 
         Loaded += async (_, _) =>
         {
@@ -80,6 +88,7 @@ public partial class MainWindow : Window
             await StartRealtimeAsync();
             await PollAsync();
             await PollEventsAsync();
+            await PollDetectionsAsync();
         };
 
         Closed += async (_, _) =>
@@ -104,7 +113,7 @@ public partial class MainWindow : Window
             _http.Dispose();
         };
 
-        _timer.Tick += async (_, _) => { await PollAsync(); await PollEventsAsync(); };
+        _timer.Tick += async (_, _) => { await PollAsync(); await PollEventsAsync(); await PollDetectionsAsync(); };
         SizeChanged += (_, _) => DrawPlayers();
         MapCanvas.SizeChanged += (_, _) => DrawPlayers();
     }
@@ -149,6 +158,16 @@ public partial class MainWindow : Window
             _hubConnection.On<MatchEventBatch>("events", batch =>
             {
                 _ = Dispatcher.BeginInvoke(new Action(() => ApplyEvents(batch.Events, "SignalR")));
+            });
+
+            _hubConnection.On<DetectionSignalBatch>("detections", batch =>
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() => ApplyDetections(batch.Signals)));
+            });
+
+            _hubConnection.On<DetectionSignal>("detection_review", signal =>
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() => ApplyDetections(new[] { signal })));
             });
 
             _hubConnection.Reconnecting += error =>
@@ -447,6 +466,230 @@ public partial class MainWindow : Window
         _ => new SolidColorBrush(Color.FromRgb(148, 163, 184))
     };
 
+
+    private async Task PollDetectionsAsync()
+    {
+        if (_http.DefaultRequestHeaders.Authorization is null)
+            return;
+
+        try
+        {
+            var query = "?limit=150";
+            if (_lastSnapshot is not null)
+                query += "&matchId=" + Uri.EscapeDataString(_lastSnapshot.MatchId);
+
+            using var response = await _http.GetAsync(
+                new Uri(new Uri(_baseUrl), "api/v1/detections" + query));
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return;
+
+            response.EnsureSuccessStatusCode();
+            var signals = await response.Content.ReadFromJsonAsync<List<DetectionSignal>>();
+            if (signals is not null)
+                ApplyDetections(signals);
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            TaskCanceledException or
+            InvalidOperationException or
+            UriFormatException or
+            JsonException)
+        {
+            // Detection refresh recovers on the next poll or SignalR event.
+        }
+    }
+
+    private void ApplyDetections(IEnumerable<DetectionSignal> incoming)
+    {
+        var currentMatchId = _lastSnapshot?.MatchId;
+        var selectedId = _selectedSignalId;
+
+        foreach (var signal in incoming
+                     .Where(signal => currentMatchId is null ||
+                                      string.Equals(signal.MatchId, currentMatchId, StringComparison.Ordinal))
+                     .OrderByDescending(signal => signal.CreatedAtUtc))
+        {
+            if (string.IsNullOrWhiteSpace(signal.SignalId))
+                continue;
+
+            var row = new DetectionRow(
+                signal.SignalId,
+                signal.Title,
+                string.IsNullOrWhiteSpace(signal.ActorDisplayName) ? "Jogador não identificado" : signal.ActorDisplayName,
+                signal.Explanation,
+                signal.ThresholdSummary,
+                signal.Limitations,
+                signal.ReviewStatus,
+                signal.RoundNumber,
+                signal.FirstTick,
+                signal.LastTick,
+                signal.Evidence.Count,
+                signal);
+
+            if (_detectionRowsById.TryGetValue(signal.SignalId, out var previous))
+            {
+                var index = _detections.IndexOf(previous);
+                if (index >= 0)
+                    _detections[index] = row;
+            }
+            else
+            {
+                _detections.Insert(0, row);
+            }
+
+            _detectionRowsById[signal.SignalId] = row;
+        }
+
+        while (_detections.Count > 150)
+        {
+            var oldest = _detections[^1];
+            _detectionRowsById.Remove(oldest.SignalId);
+            _detections.RemoveAt(_detections.Count - 1);
+        }
+
+        DetectionCount.Text = $"{_detections.Count} REVIEW SIGNALS";
+        if (!string.IsNullOrWhiteSpace(selectedId) &&
+            _detectionRowsById.TryGetValue(selectedId, out var selected))
+        {
+            DetectionsList.SelectedItem = selected;
+        }
+        else if (DetectionsList.SelectedItem is null && _detections.Count > 0)
+        {
+            DetectionsList.SelectedIndex = 0;
+        }
+    }
+
+    private void ClearDetectionWorkspace()
+    {
+        _detections.Clear();
+        _detectionRowsById.Clear();
+        _detectionEvidence.Clear();
+        _selectedSignalId = null;
+        DetectionDetail.Text = "Selecione um sinal para ver a regra, o limite e a explicação.";
+        DetectionNote.Text = string.Empty;
+        DetectionCount.Text = "0 REVIEW SIGNALS";
+    }
+
+    private void DetectionsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var row = DetectionsList.SelectedItem as DetectionRow;
+        _selectedSignalId = row?.SignalId;
+        UpdateDetectionDetails(row);
+    }
+
+    private void UpdateDetectionDetails(DetectionRow? row)
+    {
+        _detectionEvidence.Clear();
+        if (row is null)
+        {
+            DetectionDetail.Text = "Selecione um sinal para ver a regra, o limite e a explicação.";
+            return;
+        }
+
+        var signal = row.Signal;
+        DetectionDetail.Text =
+            $"{signal.Explanation}\nRegra: {signal.RuleId} · Rodada {signal.RoundNumber}\n" +
+            $"Limite: {signal.ThresholdSummary}\n{signal.Limitations}\n" +
+            $"Revisão: {signal.ReviewStatus.ToUpperInvariant()}" +
+            (string.IsNullOrWhiteSpace(signal.ReviewNote) ? string.Empty : $" · Nota: {signal.ReviewNote}");
+
+        foreach (var evidence in signal.Evidence.OrderBy(item => item.Tick))
+        {
+            _detectionEvidence.Add(new DetectionEvidenceRow(
+                evidence.EventId,
+                $"T{evidence.Tick:N0} · {evidence.EventType}",
+                evidence.Description,
+                $"EVENTO {evidence.EventId}"));
+        }
+    }
+
+    private async void MarkDetectionReviewed_Click(object sender, RoutedEventArgs e)
+    {
+        await SubmitDetectionReviewAsync(DetectionReviewStatuses.Reviewed);
+    }
+
+    private async void MarkDetectionFalsePositive_Click(object sender, RoutedEventArgs e)
+    {
+        await SubmitDetectionReviewAsync(DetectionReviewStatuses.FalsePositive);
+    }
+
+    private async void ReopenDetection_Click(object sender, RoutedEventArgs e)
+    {
+        await SubmitDetectionReviewAsync(DetectionReviewStatuses.Pending);
+    }
+
+    private async Task SubmitDetectionReviewAsync(string status)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedSignalId) ||
+            _http.DefaultRequestHeaders.Authorization is null)
+        {
+            LastUpdateText.Text = "Selecione um sinal e configure o token da API antes de revisar.";
+            return;
+        }
+
+        try
+        {
+            var uri = new Uri(
+                new Uri(_baseUrl),
+                $"api/v1/detections/{Uri.EscapeDataString(_selectedSignalId)}/review");
+            using var response = await _http.PostAsJsonAsync(uri, new DetectionReviewUpdate
+            {
+                Status = status,
+                Note = DetectionNote.Text
+            });
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                LastUpdateText.Text = "A API rejeitou o token configurado.";
+                return;
+            }
+
+            response.EnsureSuccessStatusCode();
+            var updated = await response.Content.ReadFromJsonAsync<DetectionSignal>();
+            if (updated is not null)
+            {
+                ApplyDetections(new[] { updated });
+                LastUpdateText.Text = $"Sinal atualizado: {updated.ReviewStatus}.";
+            }
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            TaskCanceledException or
+            InvalidOperationException or
+            UriFormatException or
+            JsonException)
+        {
+            LastUpdateText.Text = $"Não foi possível salvar a revisão: {ex.Message}";
+        }
+    }
+
+    private async void DetectionEvidenceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DetectionEvidenceList.SelectedItem is not DetectionEvidenceRow evidence)
+            return;
+
+        ObserverTabs.SelectedIndex = 1;
+        var match = _events.FirstOrDefault(item =>
+            string.Equals(item.EventId, evidence.EventId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            await PollEventsAsync();
+            match = _events.FirstOrDefault(item =>
+                string.Equals(item.EventId, evidence.EventId, StringComparison.Ordinal));
+        }
+
+        if (match is not null)
+        {
+            EventsList.SelectedItem = match;
+            EventsList.ScrollIntoView(match);
+        }
+        else
+        {
+            LastUpdateText.Text = $"Evidência {evidence.EventId} não está mais no histórico em memória da API.";
+        }
+    }
+
     private void ApplySnapshot(MatchSnapshot snapshot, string source)
     {
         var validationErrors = SnapshotValidator.Validate(snapshot);
@@ -468,6 +711,7 @@ public partial class MainWindow : Window
             !string.Equals(_lastSnapshot.MatchId, snapshot.MatchId, StringComparison.Ordinal))
         {
             ClearEventTimeline();
+            ClearDetectionWorkspace();
         }
 
         if (_lastSnapshot is null ||
@@ -552,6 +796,7 @@ public partial class MainWindow : Window
         _lastSnapshot = null;
         _selectedPlayerId = null;
         ClearEventTimeline();
+        ClearDetectionWorkspace();
         _players.Clear();
         _playersView?.Refresh();
         EmptyState.Visibility = _mapImage is null ? Visibility.Visible : Visibility.Collapsed;
@@ -822,6 +1067,41 @@ public partial class MainWindow : Window
             _ => "OTHER"
         };
     }
+
+    private sealed record DetectionRow(
+        string SignalId,
+        string Title,
+        string ActorLabel,
+        string Explanation,
+        string ThresholdSummary,
+        string Limitations,
+        string ReviewStatus,
+        int RoundNumber,
+        ulong FirstTick,
+        ulong LastTick,
+        int EvidenceCount,
+        DetectionSignal Signal)
+    {
+        public string StatusLabel => ReviewStatus switch
+        {
+            DetectionReviewStatuses.Reviewed => "REVISADO",
+            DetectionReviewStatuses.FalsePositive => "FALSO POSITIVO",
+            _ => "PENDENTE"
+        };
+        public string TickRangeLabel => $"R{RoundNumber} · T{FirstTick:N0}–{LastTick:N0} · {EvidenceCount} evidências";
+        public Brush StatusBrush => ReviewStatus switch
+        {
+            DetectionReviewStatuses.Reviewed => new SolidColorBrush(Color.FromRgb(74, 222, 128)),
+            DetectionReviewStatuses.FalsePositive => new SolidColorBrush(Color.FromRgb(248, 113, 113)),
+            _ => new SolidColorBrush(Color.FromRgb(250, 204, 21))
+        };
+    }
+
+    private sealed record DetectionEvidenceRow(
+        string EventId,
+        string TickLabel,
+        string Description,
+        string EventIdLabel);
 
     private sealed record PlayerRow(
         string PlayerId,

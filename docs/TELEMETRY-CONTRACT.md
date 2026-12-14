@@ -90,3 +90,25 @@ The event batch uses the same Bearer token and X-ProjectB-ServerId binding as sn
 The API ring buffer is intentionally volatile in Command 6. Command 8 adds durable SQLite persistence, audit history and retention policies. Event examples in this document describe the wire format only; CI fixtures are contract tests, not simulated live match telemetry.
 
 No CS2 client process attachment, process memory access, injection, kernel driver or in-game overlay is part of this implementation.
+
+
+## Explainable detection workspace (Command 7)
+
+The API evaluates only authenticated events received from the CounterStrikeSharp dedicated-server adapter. The current review rules are:
+- `rapid_kill_cluster`: multiple eliminations by one player within a same-round server-tick window;
+- `damage_cadence`: multiple damage events by one player within a same-round server-tick window;
+- `headshot_concentration`: a high headshot ratio over a minimum recent elimination sample.
+
+Defaults are 3 eliminations in 160 ticks, 8 damage events in 64 ticks, and at least 8 eliminations with an 87.5% headshot ratio. Values are bounded and can be overridden on the API host with:
+- `PROJECTB_DETECTION_KILL_MINIMUM`
+- `PROJECTB_DETECTION_KILL_WINDOW_TICKS`
+- `PROJECTB_DETECTION_DAMAGE_MINIMUM`
+- `PROJECTB_DETECTION_DAMAGE_WINDOW_TICKS`
+- `PROJECTB_DETECTION_HEADSHOT_SAMPLE`
+- `PROJECTB_DETECTION_HEADSHOT_RATIO`
+
+Each signal includes its rule ID, explanation, threshold summary, actor pseudonym, round, start/end tick and exact event IDs/descriptions used as evidence. Signals are delivered over the existing server-scoped SignalR group and can be retrieved through GET /api/v1/detections. GET /api/v1/detection-rules exposes the current trigger descriptions and limitations.
+
+An operator can mark a signal reviewed, mark it false positive or reopen it through POST /api/v1/detections/{signalId}/review. The review note is limited to 500 characters. The desktop Analysis workspace shows the signal, threshold, limitations and evidence; selecting an evidence item navigates to its event in the event timeline.
+
+These rules are triage indicators only. They do not prove cheating, infer intent, inspect a client process or make automatic player sanctions. A human must check the recorded demo, POV, tickrate, latency and surrounding round context. In-memory event and signal state is bounded and volatile until Command 8 adds SQLite persistence.
