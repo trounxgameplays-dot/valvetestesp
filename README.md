@@ -1,7 +1,7 @@
 # Project B — Server Observer
 
 Command 3/10 · Real CS2 server adapter  
-Windows 11 x64 · .NET 10 LTS desktop/API · CounterStrikeSharp server plugin (.NET 8)
+Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeSharp plugin
 
 Project B is an operator-facing server-observability application. It displays snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. It does not attach to the CS2 client process, inspect client memory, inject code, install drivers, or draw over the game window.
 
@@ -16,9 +16,8 @@ Project B is an operator-facing server-observability application. It displays sn
 
 ## Requirements
 
-- Windows 11 x64 and .NET 10 SDK for the desktop/API.
-- A CS2 dedicated server with Metamod:Source and CounterStrikeSharp installed.
-- CounterStrikeSharp API package version 1.0.381 for the adapter build.
+- Windows 11 x64 and .NET 10 SDK/runtime for the desktop/API.
+- A CS2 dedicated server with Metamod:Source and CounterStrikeSharp installed, using the runtime compatible with CounterStrikeSharp API 1.0.381.
 - HTTPS access from the game server to the Project B API. Loopback HTTP is allowed only when both run on the same machine.
 
 Install .NET 10 SDK:
