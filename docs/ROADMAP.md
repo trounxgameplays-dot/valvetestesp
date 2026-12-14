@@ -10,6 +10,6 @@
 8. Persistence: SQLite history, audit records, CSV/JSON exports, retention and desktop storage view.
 9. Hardening: separate reader/operator/server credentials, HMAC-signed adapter ingestion, timestamp validation and persistent nonce replay protection.
 10. **Release candidate 0.10.0-rc1 (implemented):** reproducible Windows x64 self-contained API and desktop EXEs, CounterStrikeSharp adapter package, Inno Setup installer EXE, release ZIP, configuration scripts, deployment checklist and CI verification.
-11. Execution tutorial: step-by-step installation, server/API/desktop setup, credential configuration, calibration, live event verification, troubleshooting, backup and shutdown.
+11. **Execution tutorial (implemented):** Portuguese step-by-step installation, server/API/desktop setup, credential configuration, calibration, live event verification, troubleshooting, backup and shutdown. See `docs/COMMAND-11.md`.
 
 Each command must produce a reviewable source change and passing build/tests. Server-side integration requires a dedicated CS2 server that the user owns or is authorized to administer. Keep secrets in the server's local config, never in the repository or chat.

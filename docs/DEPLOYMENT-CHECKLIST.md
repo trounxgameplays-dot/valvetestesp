@@ -1,6 +1,6 @@
 # Deployment and operator acceptance checklist
 
-Use this checklist on the Windows operator machine and the authorized CS2 dedicated server. Do not enable live export until the credential, HTTPS and map-calibration checks are complete.
+Use this checklist on the Windows operator machine and the authorized CS2 dedicated server. The full step-by-step guide is `docs/COMMAND-11.md`. Do not enable live export until the credential, HTTPS and map-calibration checks are complete.
 
 ## A. Windows release installation
 

@@ -72,7 +72,7 @@ Copy `server-config/ProjectBObserver.example.json` into:
 
 Use matching server identity and server/signing secrets. Keep `allowLiveMatchTelemetry` false until the dedicated server is private/authorized, HTTPS is ready and a measured map calibration has passed.
 
-Full setup, calibration, acceptance, troubleshooting and rollback instructions are in `docs/COMMAND-10.md`, `docs/COMMAND-9.md`, `docs/COMMAND-5.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
+The complete Portuguese execution tutorial is in `docs/COMMAND-11.md`. Release, security, calibration and acceptance references: `docs/COMMAND-10.md`, `docs/COMMAND-9.md`, `docs/COMMAND-5.md` and `docs/DEPLOYMENT-CHECKLIST.md`.
 
 ## Build and validation
 
