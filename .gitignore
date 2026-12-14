@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+.vscode/
+artifacts/
+installer/output/
+*.user
+*.suo
+*.log
