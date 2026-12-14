@@ -58,7 +58,7 @@ public partial class MainWindow : Window
 
             try
             {
-                ApplyClickThroughStyle(handle);
+                ApplyHudWindowStyle(handle);
                 App.Log("Interactive HUD window styles applied.");
             }
             catch (Exception ex)
@@ -187,7 +187,15 @@ public partial class MainWindow : Window
     public void SetDisconnected(string message)
     {
         _lastGsiUpdateUtc = null;
+        _observerSteamId = null;
+        _observerDisplayName = null;
+        _latestBotEspSnapshot = null;
         EspBotButton.IsEnabled = false;
+        if (_botEspOverlay is not null)
+        {
+            _botEspOverlay.Close();
+            _botEspOverlay = null;
+        }
         StatusText.Text = message;
         StatusDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
         MapText.Text = "ABRA O CS2 PARA INICIAR A INTEGRAÇÃO";
@@ -374,7 +382,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void ApplyClickThroughStyle(IntPtr hwnd)
+    private static void ApplyHudWindowStyle(IntPtr hwnd)
     {
         const int GwlExStyle = -20;
         const long WsExLayered = 0x00080000L;
