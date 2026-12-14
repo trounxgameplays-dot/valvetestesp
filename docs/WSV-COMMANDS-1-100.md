@@ -97,7 +97,7 @@
 | 57 | Testar múltiplos monitores | Virtual screen bounds corretos. |
 | 58 | Testar troca de mapa | Snapshot anterior descartado quando incompatível. |
 | 59 | Testar respawn e morte | Alvos mortos removidos do feed. |
-| 60 | Testar perda de visibilidade | Humano removido quando uma das três amostras falha no servidor. |
+| 60 | Testar perda de visibilidade | Bot ou humano removido quando uma das três amostras falha no servidor. |
 
 ## Comandos 61–70 — desempenho e robustez
 
