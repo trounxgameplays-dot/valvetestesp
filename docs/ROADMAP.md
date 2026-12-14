@@ -1,7 +1,7 @@
 # Project B — 10-command roadmap
 
 1. Foundation: solution, contracts, authenticated API, WPF operator shell, build workflow, smoke tests.
-2. Visual refinement: map layers, responsive player roster, connection diagnostics, robust empty/error states.
+2. Visual refinement: four-metric dashboard, roster search/team filters, selected-player focus, direction markers, alive/dead state, freshness diagnostics and expanded smoke tests.
 3. Server adapter: align the contract and authentication to the real authorized server interface.
 4. Live transport: SignalR/WebSocket push, reconnect/backoff and heartbeat.
 5. Map calibration: map-specific transforms from authorized map metadata.
