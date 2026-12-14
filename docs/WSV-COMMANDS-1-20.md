@@ -19,7 +19,7 @@ Objetivo: entregar um executável Windows x64, overlay em tempo real para agente
 | 1 | Auditoria dos arquivos recebidos | Inventário, GSI e ausência de fontes locais registrados em \`WSV-INPUT-AUDIT.md\`. **Concluído.** |
 | 2 | Congelar a configuração GSI e o mapa de portas | Logitech 5000, Project B GSI 5105, Bot ESP 5106 e API 5098 documentados. **Concluído na auditoria.** |
 | 3 | Criar branch de trabalho isolada | \`wsv/phase-01-baseline\` criada a partir de \`fa3719a\`. **Concluído.** |
-| 4 | Definir contratos WSV e versão de esquema | DTO próprio para sessão de laboratório, agente de teste, câmera, tick e timestamp; validação estrita de IDs, limites e valores finitos. |
+| 4 | Validar e fixar o contrato já existente | Reutilizar `BotEspSnapshot` v1 e `BotEspSnapshotValidator` (câmera + `EnemyBots` com IDs `bot-slot:`); adicionar testes de compatibilidade sem criar esquema duplicado. |
 | 5 | Separar o receiver WSV do GSI | Novo endpoint local autenticado, limites de payload, timeout, validação JSON e rejeição de mensagens obsoletas. |
 | 6 | Consolidar a captura no adaptador do servidor | Captura apenas dos agentes/bots permitidos na sessão; identidade do servidor e sessão verificadas; nunca aceitar dados enviados pelo cliente como fonte autoritativa. |
 | 7 | Implementar transporte resiliente | Envio periódico, fila limitada, reconexão, backoff e contadores de pacotes enviados/perdidos. |
@@ -48,4 +48,4 @@ Objetivo: entregar um executável Windows x64, overlay em tempo real para agente
 7. Hashes do executável e pacote publicados junto com tutorial e rollback.
 
 ## Estado atual
-Comandos 1–3 foram registrados nesta branch. O próximo trabalho de código começa no comando 4: contratos WSV versionados, mantendo compatibilidade com o GSI e Bot ESP 0.13.0.
+Comandos 1–3 foram registrados nesta branch. O comando 4 começa pela validação e pelos testes do contrato `BotEspSnapshot` v1 já existente, evitando duplicar o fluxo que já alimenta o overlay 0.13.0.
