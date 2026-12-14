@@ -746,7 +746,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 return;
 
             var observerTeam = MapTeam(observer.Team);
-            var cameraServices = observerPawn.CameraServices;
+            var cameraServices = observerPawn.CameraServices as CCSPlayerBase_CameraServices;
             var fieldOfView = cameraServices is null || cameraServices.FOV == 0
                 ? 90.0
                 : Math.Clamp((double)cameraServices.FOV, 30.0, 140.0);
