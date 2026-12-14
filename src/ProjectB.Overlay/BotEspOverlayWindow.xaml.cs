@@ -157,7 +157,7 @@ public partial class BotEspOverlayWindow : Window
 
         var label = new TextBlock
         {
-            Text = `${kind}  ${target.DisplayName}  ·  HP ${target.Health}`,
+            Text = $"{kind}  {target.DisplayName}  ·  HP {target.Health}",
             Foreground = brush,
             Background = new SolidColorBrush(Color.FromArgb(185, 10, 18, 32)),
             FontFamily = new FontFamily("Segoe UI"),
