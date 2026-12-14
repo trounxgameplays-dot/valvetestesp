@@ -27,6 +27,7 @@ public sealed class MapCalibration
     public double ReferenceRmsError { get; init; }
     public double ReferenceMaxError { get; init; }
     public string? FitVersion { get; init; }
+    public MapCalibrationReferencePoint[]? ReferencePoints { get; init; }
 
     public bool UsesAffineTransform =>
         AffineA.HasValue && AffineB.HasValue && AffineC.HasValue &&
@@ -56,7 +57,13 @@ public sealed class MapCalibration
                     YawOffsetDegrees is < -360 or > 360 ||
                     ReferencePointCount < 4 ||
                     ReferenceRmsError < 0 ||
-                    ReferenceMaxError < 0)
+                    ReferenceMaxError < 0 ||
+                    (ReferencePoints is not null &&
+                     (ReferencePoints.Length != ReferencePointCount || ReferencePoints.Any(point =>
+                         point is null ||
+                         !double.IsFinite(point.WorldX) || !double.IsFinite(point.WorldY) ||
+                         !double.IsFinite(point.MapX) || !double.IsFinite(point.MapY) ||
+                         point.MapX is < 0 or > 1 || point.MapY is < 0 or > 1))))
                 {
                     return false;
                 }
@@ -278,7 +285,8 @@ public static class MapCalibrationFitter
             ReferencePointCount = array.Length,
             ReferenceRmsError = Math.Sqrt(residualSquares / array.Length),
             ReferenceMaxError = maxError,
-            FitVersion = CurrentFitVersion
+            FitVersion = CurrentFitVersion,
+            ReferencePoints = array
         };
 
         if (!calibration.IsValid)
