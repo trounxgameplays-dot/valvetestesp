@@ -20,8 +20,10 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Restore
         run: dotnet restore ProjectB.sln
-      - name: Contract smoke tests
+      - name: Contract and map calibration smoke tests
         run: dotnet run --project tests/ProjectB.SmokeTests/ProjectB.SmokeTests.csproj
+      - name: Build CS2 server adapter
+        run: dotnet publish src/ProjectB.Cs2Adapter/ProjectB.Cs2Adapter.csproj -c Release -o artifacts/cs2-adapter -p:CopyLocalLockFileAssemblies=false
       - name: Publish API
         run: dotnet publish src/ProjectB.Telemetry.Api/ProjectB.Telemetry.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/api
       - name: Publish desktop
