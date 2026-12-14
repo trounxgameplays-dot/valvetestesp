@@ -1,101 +1,145 @@
-# Project B — ESP em servidor de testes autorizado
+# Project B — instalação e conexão do ESP de teste
 
-## O que esta versão faz
+## O que a versão 0.13.0 faz
 
-A versão 0.13.0 usa uma camada externa de caixas 2D alimentada pelo servidor dedicado de teste.
+O Project B possui dois canais independentes:
 
-O servidor CounterStrikeSharp envia um pacote separado que contém:
-- a câmera de uma única pessoa humana, identificada pelo SteamID vindo do GSI local;
-- bots vivos e jogadores humanos vivos do time adversário somente quando três traces do servidor (cabeça, tronco e parte inferior do corpo) confirmam linha de visão até o próprio alvo;
-- posição mundial, limites de colisão, nome, time e vida dos alvos aceitos.
+- **HUD local:** recebe Game State Integration (GSI) do CS2 em `127.0.0.1:5105`, com identidade, mapa, rodada, vida, armadura, dinheiro, estatísticas e arma.
+- **Feed ESP:** um plugin CounterStrikeSharp no servidor dedicado envia snapshots autenticados ao overlay pela porta TCP 5106.
 
-O filtro de visibilidade roda no servidor antes de qualquer coordenada de alvo ser enviada ao overlay. Se um obstáculo bloquear qualquer uma das três amostras, o bot ou jogador humano não entra no pacote. Em mapas abertos, os jogadores adversários que estejam no campo de visão podem receber caixas normalmente. O HUD GSI continua separado e exibe os dados do jogador local.
+O adaptador server-side envia bots adversários vivos e jogadores humanos adversários vivos somente depois que três traces (cabeça, tronco e parte inferior do corpo) confirmam linha de visão até o próprio alvo. Os alvos humanos ficam em `VisibleEnemyPlayers`; bots em `EnemyBots`. O contrato rejeita alvos sem `LineOfSightConfirmed=true`.
 
-O overlay projeta os oito cantos do volume de colisão na tela, usando a posição/orientação/FOV da câmera recebida do servidor. O servidor atualiza os alvos no intervalo configurado (padrão de 100 ms); a janela WPF redesenha a cada 33 ms.
+O overlay é externo. Não lê nem escreve memória do cliente, não injeta DLL e não instala driver.
 
-## Limite de instalação desta primeira versão
+## Antes de começar
 
-O receptor Bot ESP escuta **somente em `127.0.0.1:5106`**. Portanto, para esta primeira entrega, o cliente Project B e o servidor dedicado com CounterStrikeSharp precisam estar na **mesma máquina Windows**.
+É necessário ter um **servidor dedicado CS2 com CounterStrikeSharp instalado**. O adaptador Project B é um plugin do servidor; ele não é instalado na pasta do CS2 cliente.
 
-O adaptador é um plugin de **servidor dedicado CounterStrikeSharp**. Ele não é instalado na pasta do executável cliente de CS2. Uma partida local hospedada apenas pelo cliente, sem um servidor CounterStrikeSharp, não fornece este canal de entidades.
+Uma partida local comum, criada pelo botão de prática com bots no cliente, não é suficiente por si só. O feed aparece quando o servidor que hospeda a sessão está executando o plugin CounterStrikeSharp.
 
-Não altere o arquivo `gamestate_integration_logitech.cfg`. A integração GSI do Project B permanece na porta 5105; o feed Bot ESP é separado na porta 5106.
+A porta do feed é **TCP 5106**. Ela não é a porta de jogo do CS2 (por exemplo, 27015).
 
-## Instalação — cinco etapas
+## Escolha o modo de rede
 
-### 1. Atualizar o overlay
+O overlay oferece dois modos no cartão **Conexão do servidor**.
 
-1. Feche o Project B 0.12.0.
-2. Baixe e abra `ProjectB-Overlay-0.13.0.exe`.
-3. Confirme que a HUD mostra **GSI CONECTADO** e o nick correto.
+### Modo local — servidor e overlay no mesmo computador
 
-O primeiro recebimento GSI identifica o SteamID do observador e cria automaticamente:
+1. Selecione **Este computador (local)**.
+2. Clique em **Aplicar rede**.
+3. O receiver escuta em `127.0.0.1:5106`.
+4. O arquivo gerado para o servidor usa `http://127.0.0.1:5106/`.
+
+Neste modo, o servidor dedicado e o overlay precisam estar na mesma máquina Windows.
+
+### Modo remoto — computadores diferentes
+
+Use este modo somente por uma VPN privada criptografada (por exemplo, WireGuard/Tailscale) ou em uma rede de laboratório isolada e controlada. O feed usa HTTP com token bearer, sem TLS próprio. **Não use IP público, não encaminhe a porta no roteador e não exponha o receiver à internet.**
+
+Você precisa dos dois IPv4 abaixo:
+
+- **IP do servidor dedicado:** IP de origem do computador do servidor, visto pelo PC onde o overlay está rodando. Em uma VPN, use o IP da interface VPN do servidor.
+- **IP deste PC (overlay):** IP da interface do computador onde o overlay está aberto. Em uma VPN, use o IP da interface VPN deste computador.
+
+No Windows, consulte os endereços com:
+
+```powershell
+ipconfig
+```
+
+No overlay:
+
+1. Selecione **Servidor remoto (LAN privada / VPN)**.
+2. Preencha o IP do servidor dedicado.
+3. Preencha o IP deste PC (overlay).
+4. Clique em **Aplicar rede**.
+5. Confirme que o status informa o receiver ativo no IP do overlay e a origem permitida do servidor.
+
+O receiver vincula-se somente ao IP informado do overlay e rejeita qualquer origem diferente do IP do servidor cadastrado. O endpoint gerado no JSON aponta para o **IP do overlay**, porque é o servidor dedicado que envia o feed para o computador do overlay.
+
+## Localizar e transferir o arquivo de configuração
+
+Depois que o overlay receber o GSI e identificar o jogador local, ele gera:
 
 ```text
 %LOCALAPPDATA%\ProjectB\bot-esp-token.txt
+%LOCALAPPDATA%\ProjectB\bot-esp-network-settings.json
 %LOCALAPPDATA%\ProjectB\bot-esp-server-config.json
 ```
 
-O segundo arquivo contém os cinco campos que precisam ser mesclados à configuração do servidor. O token é um segredo local; não o publique nem o envie a terceiros.
+Clique em **Abrir config** no overlay. O arquivo importante para o servidor é `bot-esp-server-config.json`.
 
-### 2. Abrir o arquivo de configuração gerado
+Ele contém o SteamID do observador, endpoint, intervalo e um token aleatório. **O token é uma credencial. Não o cole em chat, não o envie por e-mail sem proteção e não o publique no GitHub.**
 
-Confirme que `bot-esp-server-config.json` existe em `%LOCALAPPDATA%\ProjectB`.
+Se o servidor estiver em outro computador, transfira esse JSON por um canal seguro dentro da VPN. Não altere o token e não copie manualmente os valores para mensagens. No computador do servidor, mantenha o arquivo em uma pasta acessível para selecioná-lo quando o instalador pedir.
 
-Ele contém:
-- `enableBotEsp`
-- `botEspObserverSteamId` — o SteamID do nick mostrado pela HUD;
-- `botEspEndpoint` — `http://127.0.0.1:5106/`;
-- `botEspToken` — token aleatório desta instalação;
-- `botEspCaptureIntervalMs` — padrão de 100 ms.
+## Instalar o adaptador no servidor dedicado
 
-### 3. Instalar o adaptador e mesclar a configuração
+Extraia o ZIP completo do Project B no computador que hospeda o servidor dedicado. Mantenha a pasta `server-plugin` e a pasta `scripts` juntas dentro da extração.
 
-No ZIP, abra `scripts\Install-ProjectB-BotEsp.ps1`. Clique com o botão direito e execute com PowerShell, ou abra o script no PowerShell. Ele solicita elevação UAC e abre duas janelas:
+1. Abra `scripts\Install-ProjectB-BotEsp.ps1` com PowerShell. O script solicita elevação de administrador.
+2. Na primeira janela, selecione o arquivo `bot-esp-server-config.json` gerado pelo overlay. No mesmo PC, ele costuma estar em `%LOCALAPPDATA%\ProjectB`; em servidor remoto, selecione a cópia transferida com segurança.
+3. Na janela seguinte, selecione a pasta **plugins** do CounterStrikeSharp no servidor. O caminho termina em:
 
-1. Selecione a pasta `plugins` do CounterStrikeSharp no servidor dedicado:
-   `<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\plugins`.
-2. Selecione o arquivo `ProjectBObserver.json` em `<SERVIDOR-CS2>\game\csgo\addons\counterstrikesharp\configs`. Caso o arquivo ainda não exista, selecione o nome `ProjectBObserver.json` na pasta `configs`; o script cria a configuração Bot ESP mínima.
+   `game\csgo\addons\counterstrikesharp\plugins`
 
-O instalador copia `ProjectB.Cs2Adapter.dll` e `ProjectB.Contracts.dll` para `ProjectB.Cs2Adapter`, preserva os outros campos do JSON e cria um backup datado antes de alterar um arquivo existente. Não substitui bibliotecas do CounterStrikeSharp.
+   Selecione a própria pasta `plugins`, não a pasta `counterstrikesharp` e não a pasta `ProjectB.Cs2Adapter`.
+4. Na última janela, selecione `ProjectBObserver.json` em:
 
-O arquivo `Merge-ProjectB-BotEspConfig.ps1` permanece no pacote como alternativa quando o plugin já foi copiado.
+   `game\csgo\addons\counterstrikesharp\configs`
 
-Se ainda não existir configuração, use `server-config/ProjectBObserver.BotEspOnly.example.json` como ponto de partida e preencha `serverId` e `matchId`.
+   Se ainda não existir, deixe o nome `ProjectBObserver.json` no campo do diálogo e salve dentro de `configs`.
 
-Mantenha `allowLiveMatchTelemetry` como `false` para este modo de ESP local. Não é necessário habilitar o envio geral de snapshots humanos nem configurar a API para usar este feed local.
+O instalador copia `ProjectB.Cs2Adapter.dll` e `ProjectB.Contracts.dll` para a pasta própria `ProjectB.Cs2Adapter`, mescla os campos Bot ESP e faz backup datado se a configuração já existir. Não substitui DLLs do CounterStrikeSharp.
 
-### 5. Reiniciar e testar com bots
+Ao terminar, reinicie o servidor dedicado para carregar o plugin.
 
-1. Reinicie o servidor dedicado para carregar/recarregar o plugin.
-2. Entre nesse servidor usando o mesmo SteamID e nick que aparecem na HUD.
-3. Adicione bots adversários no servidor privado.
-4. Com o Project B aberto e **GSI CONECTADO**, pressione `Ctrl+Shift+E` ou clique em **ESP**.
-5. As caixas devem acompanhar os bots inimigos e os jogadores adversários cuja linha de visão tenha sido confirmada pelo servidor. Feche e reabra o overlay com o mesmo atalho.
+## Regra de firewall no modo remoto
+
+No computador do overlay, permita a porta TCP 5106 somente a partir do IP privado/VPN do servidor. Abra PowerShell como administrador e substitua o endereço de exemplo pelo IP informado em **IP do servidor dedicado**:
+
+```powershell
+New-NetFirewallRule -DisplayName "Project B Bot ESP TCP 5106" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5106 -RemoteAddress "100.91.10.20" -Profile Any
+```
+
+A regra restringe a origem ao IP do servidor. Não crie redirecionamento de porta no roteador. Se o IP da VPN mudar, atualize a configuração do overlay e a regra de firewall.
+
+Para voltar ao modo local, selecione **Este computador (local)** e clique em **Aplicar rede**. A regra específica de firewall pode ser removida quando não for mais necessária:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "Project B Bot ESP TCP 5106"
+```
+
+## Testar na partida
+
+1. Deixe o overlay aberto e confirme **GSI CONECTADO**.
+2. Inicie/reinicie o servidor dedicado com CounterStrikeSharp.
+3. Entre nesse servidor com a mesma conta/nick identificada pelo GSI.
+4. Adicione bots adversários.
+5. Pressione `Ctrl+Shift+E` ou clique em **ABRIR ESP**.
+6. Verifique as caixas dos bots que passam pelas três traces de visibilidade.
 
 Atalhos:
-- `Ctrl+Shift+E`: mostrar/ocultar ESP;
-- `Ctrl+Shift+O`: mostrar/ocultar HUD;
-- `Ctrl+Shift+Q`: encerrar Project B.
+
+- `Ctrl+Shift+E`: mostrar/ocultar ESP.
+- `Ctrl+Shift+O`: mostrar/ocultar a janela principal.
+- `Ctrl+Shift+Q`: encerrar o Project B.
 
 ## Diagnóstico
 
-- **HUD GSI conectada, mas “Aguardando servidor de teste”:** o plugin não carregou, o servidor não está na mesma máquina, o token não foi mesclado ou a porta 5106 está ocupada.
-- **Identidade do observador não corresponde:** confirme que o SteamID do GSI e `botEspObserverSteamId` são da mesma conta humana que entrou no servidor.
-- **Nenhuma caixa:** confirme que há bots vivos no time oposto ao observador; bots do mesmo time são descartados.
-- **Erro ao carregar plugin:** confira o log do CounterStrikeSharp e os três arquivos do adaptador na pasta do plugin.
-- **Sem GSI:** confirme que o CS2 foi reiniciado depois que o overlay instalou `gamestate_integration_projectb.cfg`.
+- **GSI conectado, mas aguardando servidor:** o plugin ainda não carregou, o JSON não foi aplicado, o servidor não consegue alcançar o IP do overlay ou a porta 5106 está bloqueada.
+- **Receiver não inicia:** confirme que o IP do overlay pertence a uma interface ativa deste computador e que a porta 5106 está livre.
+- **HTTP 403 / origem bloqueada:** o IP de origem do servidor não corresponde ao IP permitido no overlay.
+- **HTTP 401:** o token do JSON do servidor não corresponde ao token desta instalação do overlay. Gere novamente o JSON e transfira-o de forma segura.
+- **Identidade do observador não corresponde:** confirme que o SteamID/nick no GSI é o mesmo da conta que entrou no servidor dedicado e no arquivo de configuração.
+- **Nenhuma caixa:** confirme bots vivos no time adversário e consulte o log do CounterStrikeSharp. Os alvos atrás de obstáculos são descartados.
+- **Plugin não carrega:** confira os logs do CounterStrikeSharp e confirme que as duas DLLs estão em `plugins\ProjectB.Cs2Adapter`.
 
-## Segurança e escopo
+## Limites e segurança
 
-- O receiver do overlay faz bind apenas em loopback.
-- O token do feed é aleatório e validado em comparação de tempo constante.
-- A rota ESP aceita somente bots e jogadores adversários vivos com `lineOfSightConfirmed=true` no contrato e após os três traços do servidor.
-- O adaptador separa bots no array `EnemyBots` e humanos em `VisibleEnemyPlayers`; ambos entram somente após confirmação de linha de visão pelo servidor.
-- O observador humano é usado somente como câmera e identidade; seus dados não entram na lista de alvos.
-- Não há leitura/escrita de memória do cliente, injeção de DLL, driver, captura de pacotes ou captura de tela.
-- Esta primeira entrega não suporta servidor remoto. Um endpoint remoto exigiria um relay separado, autenticação e transporte protegido; não altere o bind local para `0.0.0.0`.
-
-## Limite de validação
-
-A CI valida a compilação do plugin, do contrato, do receiver e da janela WPF, além dos testes automatizados do contrato de alvos visíveis. A CI não inicia seu servidor CS2 nem pode provar que o plugin está carregado no seu host. A confirmação final é o teste com bots no servidor dedicado privado.
+- O receiver local usa loopback. O modo remoto só vincula um IPv4 privado/VPN específico e aceita uma única origem autorizada.
+- O bearer token é validado em comparação de tempo constante. Ele não substitui a necessidade de um túnel criptografado no modo remoto.
+- Nunca exponha TCP 5106 à internet e nunca use IP público no modo remoto.
+- O endpoint do servidor é o IP do computador do overlay. O IP do servidor dedicado é usado como origem permitida.
+- O observador humano é apenas a câmera/identidade. O overlay recebe bots e humanos adversários visíveis confirmados pelo servidor.
+- A CI valida compilação e testes automatizados, mas não inicializa o servidor dedicado nem prova o funcionamento end-to-end. O aceite final ocorre na sessão privada de teste.
