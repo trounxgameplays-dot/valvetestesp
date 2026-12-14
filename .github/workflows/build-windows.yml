@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $files = @('scripts/Inspect-CS2ClientModule.ps1', 'scripts/Test-WSVEnvironment.ps1')
+          $files = @('scripts/Inspect-CS2ClientModule.ps1', 'scripts/Test-WSVEnvironment.ps1', 'scripts/Test-ProjectBOverlayLaunch.ps1')
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
@@ -78,7 +78,8 @@ jobs:
             "artifacts/docs/WSV-INPUT-AUDIT.md",
             "artifacts/docs/WSV-COMMANDS-1-20.md",
             "artifacts/docs/WSV-COMMANDS-1-100.md",
-            "artifacts/scripts/Inspect-CS2ClientModule.ps1"
+            "artifacts/scripts/Inspect-CS2ClientModule.ps1",
+            "artifacts/scripts/Test-ProjectBOverlayLaunch.ps1"
           )
           foreach ($item in $required) {
             if (-not (Test-Path $item)) { throw "Required release file missing: $item" }
@@ -118,6 +119,7 @@ jobs:
           Copy-Item "artifacts/scripts/Install-ProjectB-BotEsp.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Test-WSVEnvironment.ps1" artifacts/package/scripts/
           Copy-Item "artifacts/scripts/Inspect-CS2ClientModule.ps1" artifacts/package/scripts/
+          Copy-Item "artifacts/scripts/Test-ProjectBOverlayLaunch.ps1" artifacts/package/scripts/
           Compress-Archive -Path artifacts/package/* -DestinationPath artifacts/release/ProjectB-Overlay-Package-0.13.0.zip -CompressionLevel Optimal
 
           if (-not (Test-Path "artifacts/release/ProjectB-Overlay-Package-0.13.0.zip")) {
