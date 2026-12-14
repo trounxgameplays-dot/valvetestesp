@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -64,7 +63,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             _shutdown = new CancellationTokenSource();
 
             AddTimer(
-                Math.Clamp(_config.CaptureIntervalMs, 250, 2000) / 1000.0f,
+                _config.CaptureIntervalMs / 1000.0f,
                 CaptureAndQueue,
                 TimerFlags.REPEAT);
 
@@ -254,8 +253,11 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         {
             throw new InvalidOperationException("apiUrl must use HTTPS; HTTP is allowed only for localhost.");
         }
-        if (config.Maps.Count == 0 || config.Maps.Any(item => !item.Value.IsValid))
-            throw new InvalidOperationException("At least one valid map calibration must be configured using real world bounds.");
+        if (config.Maps is null || (config.AllowLiveMatchTelemetry &&
+            (config.Maps.Count == 0 || config.Maps.Any(item => item.Value is null || !item.Value.IsValid))))
+        {
+            throw new InvalidOperationException("When live export is enabled, at least one valid real map calibration must be configured.");
+        }
     }
 
     private sealed class AdapterConfig
