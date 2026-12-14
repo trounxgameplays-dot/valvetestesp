@@ -1,11 +1,11 @@
-# Project B — CS2 GSI overlay (five-command delivery)
+# Project B — GSI HUD + Bot ESP (cinco comandos)
 
-This is the standalone Windows HUD workstream. It reuses the Project B repository and release pipeline but does not require the previous server-observer API or CounterStrikeSharp plugin for its first local GSI test.
+Esta linha de entrega evolui o overlay GSI existente e adiciona um feed Bot ESP separado de um servidor dedicado CounterStrikeSharp autorizado.
 
-1. **Command 1 — GSI data contract:** authenticated CS2 JSON parser, delta-state accumulator, local player/map/round/weapon/stat projection and automated tests. Implemented in `ProjectB.Contracts/GsiHudState.cs`.
-2. **Command 2 — overlay window:** standalone transparent, always-on-top, click-through WPF HUD; local player HP/armor/money, K/A/D, MVP/score, active weapon/ammo, map/round/score; global hotkeys. Implemented in `ProjectB.Overlay`.
-3. **Command 3 — local receiver and auto setup:** loopback-only HTTP receiver at port 5105, random GSI auth token, automatic unique config file in the provided CS2 install path, elevation only for the protected-folder file copy. Logitech's existing port 5000 configuration remains untouched.
-4. **Command 4 — packaging:** self-contained win-x64 EXE that runs directly, plus a documentation ZIP. Implemented in the Windows workflow. A separate setup wizard is intentionally not required for the first local test.
-5. **Command 5 — validation and user test:** parser/delta/auth smoke tests, release CI, quick-start/troubleshooting docs and the final real-PC CS2 acceptance. Automated portion is complete when the associated CI run succeeds; the live game/display-mode check is performed by the user opening the overlay and CS2.
+1. **Comando 1 — identidade e contrato:** extrai `provider.steamid` do GSI; adiciona `BotEspSnapshot` com uma câmera humana e uma lista `EnemyBots` restrita por validação a IDs `bot-slot:`, time adversário e bots vivos.
+2. **Comando 2 — captura no servidor:** o plugin procura um único observador humano pelo SteamID, usa sua câmera e inclui somente controladores para os quais `IsBot == true` e cujo time é o adversário. O modo funciona sem habilitar a telemetria geral de jogadores.
+3. **Comando 3 — transporte local autenticado:** o overlay gera um token aleatório e escuta somente em `127.0.0.1:5106/bot-esp`; o servidor dedicado local envia snapshots Bot ESP com Bearer token. A integração GSI continua isolada na porta 5105.
+4. **Comando 4 — caixas em perspectiva:** uma janela WPF transparente e click-through projeta os oito cantos dos volumes de colisão dos bots em caixas 2D, com nome/time/HP. Não faz teste de oclusão, portanto caixas dos bots enviados podem continuar visíveis atrás de paredes.
+5. **Comando 5 — pacote e aceitação:** compila o EXE, o plugin e o ZIP com documentação; testa o validador bot-only e preserva a HUD GSI. O teste real é executado no servidor dedicado privado local com bots.
 
-The GSI config intentionally requests only the player/currently observed player fields, not `allplayers_*`, spectator-wide enemy positions or grenade positions. The overlay never injects into CS2, reads client process memory or creates an in-game module. Use borderless/windowed CS2 mode; ordinary topmost desktop windows may not appear over exclusive fullscreen.
+O Bot ESP não é alimentado pelo cenário sintético TrainingLab nem pela leitura posterior de demos. Ele depende do adaptador CounterStrikeSharp no servidor dedicado. O primeiro pacote exige que servidor e overlay estejam na mesma máquina; não expõe o receiver na LAN.
