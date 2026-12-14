@@ -2,14 +2,14 @@
 
 **Overlay 0.13.0** · Windows x64 · .NET 10 · WPF
 
-O Project B mantém canais separados:
+O Project B mantém dois canais independentes:
 
-- **HUD local:** Game State Integration (GSI), com nick, mapa, rodada, vida, armadura, dinheiro, estatísticas e arma do jogador atualmente identificado.
-- **ESP local:** feed de um servidor dedicado CounterStrikeSharp privado. Inclui bots e jogadores humanos adversários vivos somente quando três traces executados pelo servidor confirmam linha de visão até o próprio alvo (cabeça, tronco e parte inferior do corpo). Alvos ocluídos não têm suas coordenadas enviadas ao overlay.
+- **HUD local:** Game State Integration (GSI) em `127.0.0.1:5105`, com nick, mapa, rodada, vida, armadura, dinheiro, estatísticas e arma do jogador.
+- **Feed ESP:** plugin CounterStrikeSharp no servidor dedicado envia snapshots autenticados ao overlay pela porta TCP 5106. Bots e jogadores humanos adversários só entram no feed quando três traces server-side confirmam linha de visão até o próprio alvo. Alvos ocluídos são omitidos.
 
-O overlay é externo e transparente. O projeto não lê nem escreve a memória do processo cliente e não injeta módulos no jogo.
+O overlay é externo e transparente. Não lê nem escreve a memória do processo cliente, não injeta módulos e não instala drivers.
 
-## Download
+## Distribuição
 
 - `ProjectB-Overlay-0.13.0.exe`: executável autocontido Windows x64.
 - `ProjectB-Overlay-Package-0.13.0.zip`: executável, plugin CounterStrikeSharp, scripts de instalação/diagnóstico e documentação.
@@ -17,23 +17,34 @@ O overlay é externo e transparente. O projeto não lê nem escreve a memória d
 ## HUD GSI
 
 1. Abra o executável.
-2. Na primeira execução, o Project B cria seu token GSI e instala um arquivo próprio `gamestate_integration_projectb.cfg` no CS2. O arquivo Logitech existente permanece intacto.
+2. Na primeira execução, o Project B cria seu token GSI e instala `gamestate_integration_projectb.cfg` no CS2. O arquivo Logitech existente permanece intacto.
 3. Reinicie o CS2 e confirme **GSI CONECTADO**.
 
-Atalhos: `Ctrl+Shift+O` oculta/mostra a HUD; `Ctrl+Shift+E` oculta/mostra o ESP; `Ctrl+Shift+Q` encerra o programa.
+Atalhos: `Ctrl+Shift+O` mostra/oculta a janela principal; `Ctrl+Shift+E` mostra/oculta o ESP; `Ctrl+Shift+Q` encerra o programa.
 
-## ESP local
+## Conexão do servidor
 
-O feed visual exige um servidor dedicado de teste com CounterStrikeSharp. O servidor e o overlay devem estar na mesma máquina nesta primeira versão, pois o receptor usa `127.0.0.1:5106`.
+A janela principal permite selecionar:
 
-O overlay gera automaticamente o arquivo local `%LOCALAPPDATA%\ProjectB\bot-esp-server-config.json` depois de identificar o SteamID do observador por GSI. O ZIP contém o plugin e o instalador guiado `scripts\Install-ProjectB-BotEsp.ps1`, que copia o plugin para o diretório CounterStrikeSharp selecionado e mescla os cinco campos do feed no JSON do servidor, preservando os demais dados e criando backup.
+- **Este computador (local):** servidor dedicado e overlay na mesma máquina; receiver em `127.0.0.1:5106`.
+- **Servidor remoto (LAN privada / VPN):** informa o IP do servidor dedicado como origem permitida e o IP deste computador (overlay) como destino. O receiver vincula-se somente ao IP do overlay e aceita conexões apenas do IP do servidor.
 
-O adaptador separa os alvos em dois grupos: bots em `EnemyBots` e humanos em `VisibleEnemyPlayers`. Ambos são limitados a adversários vivos cuja linha de visão tenha sido confirmada pelos três traces server-side; alvos bloqueados por parede ou outro obstáculo são omitidos. O contrato exige `LineOfSightConfirmed=true` nos dois grupos. O overlay projeta os volumes de colisão a partir da câmera e do FOV do observador.
+O modo remoto usa HTTP com bearer token, sem TLS próprio. Use uma VPN privada criptografada ou uma rede de laboratório isolada. Nunca use IP público, redirecionamento de porta no roteador ou exposição à internet. A porta TCP 5106 é o feed do Project B; não é a porta de jogo do CS2.
 
-A telemetria administrativa geral é um canal separado; não é necessária para o feed visual local.
+O botão **Abrir config** abre `%LOCALAPPDATA%\ProjectB`, onde o overlay grava `bot-esp-server-config.json`. Esse arquivo contém um token secreto. Transfira-o ao computador do servidor apenas por um canal seguro.
 
-Leia `BOT-ESP-SETUP.md` para os cinco passos completos, pré-requisitos, configuração e diagnóstico.
+## Instalação no servidor dedicado
+
+O adaptador é um plugin de servidor. Uma partida local comum com bots, sem CounterStrikeSharp no host, não fornece esse feed.
+
+1. Instale CounterStrikeSharp em um servidor dedicado CS2 autorizado.
+2. Extraia o ZIP completo no computador do servidor, preservando `server-plugin` e `scripts`.
+3. Execute `scripts\Install-ProjectB-BotEsp.ps1` como administrador.
+4. Selecione o JSON gerado pelo overlay, a pasta `plugins` do CounterStrikeSharp e `ProjectBObserver.json` em `configs`.
+5. Reinicie o servidor.
+
+O instalador copia as duas DLLs do Project B, mescla os campos necessários e cria um backup datado da configuração anterior. Consulte `docs/BOT-ESP-SETUP.md` para o procedimento completo e a regra de firewall restrita ao IP do servidor.
 
 ## Validação
 
-A compilação e os testes automatizados são executados no Windows GitHub Actions. Eles validam o contrato, a rejeição de alvos (bots e humanos) sem confirmação de linha de visão e o código compilado; não iniciam seu servidor CS2 nem exercitam os traces no motor em uma partida real. A confirmação final precisa ser feita em servidor dedicado privado com bots e participantes que aceitaram o teste.
+A compilação e os smoke tests são executados no Windows GitHub Actions. Eles validam o contrato, a rejeição de alvos sem confirmação de linha de visão, os endereços privados/VPN e o código compilado. A CI não inicia seu servidor CS2 nem exercita a sessão real; o aceite final exige um teste no servidor dedicado.
