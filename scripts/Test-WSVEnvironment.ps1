@@ -14,12 +14,15 @@ function Add-Check {
     $checks.Add([pscustomobject]@{ Area = $Area; Status = $Status; Detail = $Detail })
 }
 
-function Test-LoopbackPort {
-    param([Parameter(Mandatory)][int]$Port)
-    $client = [System.Net.Sockets.TcpClient]::new()
+function Test-TcpPort {
+    param(
+        [Parameter(Mandatory)][System.Net.IPAddress]$Address,
+        [Parameter(Mandatory)][int]$Port
+    )
+    $client = [System.Net.Sockets.TcpClient]::new($Address.AddressFamily)
     try {
-        $task = $client.ConnectAsync([System.Net.IPAddress]::Loopback, $Port)
-        if (-not $task.Wait(600)) { return $false }
+        $task = $client.ConnectAsync($Address, $Port)
+        if (-not $task.Wait(800)) { return $false }
         return $client.Connected
     }
     catch { return $false }
@@ -52,7 +55,34 @@ $projectBDir = Join-Path $env:LOCALAPPDATA 'ProjectB'
 $gsiTokenPath = Join-Path $projectBDir 'gsi-token.txt'
 $botTokenPath = Join-Path $projectBDir 'bot-esp-token.txt'
 $botConfigPath = Join-Path $projectBDir 'bot-esp-server-config.json'
+$networkSettingsPath = Join-Path $projectBDir 'bot-esp-network-settings.json'
 $logPath = Join-Path $projectBDir 'logs\overlay-startup.log'
+
+$botEspListenAddress = [System.Net.IPAddress]::Loopback
+$botEspNetworkMode = 'local'
+if (Test-Path -LiteralPath $networkSettingsPath -PathType Leaf) {
+    try {
+        $networkSettings = Get-Content -LiteralPath $networkSettingsPath -Raw | ConvertFrom-Json -ErrorAction Stop
+        if ($networkSettings.mode -eq 'private-network') {
+            $candidate = $null
+            if ([System.Net.IPAddress]::TryParse([string]$networkSettings.overlayIp, [ref]$candidate) -and
+                $candidate.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
+                $botEspListenAddress = $candidate
+                $botEspNetworkMode = 'private-network'
+            }
+            else {
+                Add-Check 'Rede Bot ESP' 'ERRO' 'IP do overlay inválido no arquivo de rede.'
+            }
+        }
+        Add-Check 'Modo de rede Bot ESP' 'OK' ("{0}; receiver em {1}:5106 (token oculto)" -f $botEspNetworkMode, $botEspListenAddress)
+    }
+    catch {
+        Add-Check 'Modo de rede Bot ESP' 'ERRO' 'Arquivo de rede inválido; verifique o overlay.'
+    }
+}
+else {
+    Add-Check 'Modo de rede Bot ESP' 'PADRÃO LOCAL' '127.0.0.1:5106'
+}
 $gsiLength = Get-SecretLength -Path $gsiTokenPath
 $botLength = Get-SecretLength -Path $botTokenPath
 Add-Check 'Token GSI local' $(if ($gsiLength -ge 32) {'OK'} elseif ($gsiLength -gt 0) {'INVÁLIDO'} elseif ($gsiLength -eq 0) {'AUSENTE'} else {'SEM ACESSO'}) $(if ($gsiLength -ge 0) {"presente; $gsiLength caracteres"} else {'não foi possível ler'})
@@ -74,10 +104,10 @@ else { Add-Check 'Config Bot ESP' 'PENDENTE' $botConfigPath }
 $gameProcess = Get-Process -Name 'cs2' -ErrorAction SilentlyContinue | Select-Object -First 1
 Add-Check 'Processo do jogo' $(if ($gameProcess) {'ATIVO'} else {'NÃO ATIVO'}) $(if ($gameProcess) {"PID $($gameProcess.Id)"} else {'cs2.exe não está em execução'})
 $ports = @(
-    @{ Port = 5000; Name = 'Logitech GSI externo' },
-    @{ Port = 5105; Name = 'GSI Project B' },
-    @{ Port = 5106; Name = 'Bot ESP receiver' },
-    @{ Port = 5098; Name = 'Project B API' }
+    @{ Port = 5000; Name = 'Logitech GSI externo'; Address = [System.Net.IPAddress]::Loopback },
+    @{ Port = 5105; Name = 'GSI Project B'; Address = [System.Net.IPAddress]::Loopback },
+    @{ Port = 5106; Name = 'Bot ESP receiver'; Address = $botEspListenAddress },
+    @{ Port = 5098; Name = 'Project B API'; Address = [System.Net.IPAddress]::Loopback }
 )
 
 if ($LaunchOverlay) {
@@ -97,8 +127,8 @@ if ($LaunchOverlay) {
 
 # Check listeners after the optional overlay launch.
 foreach ($item in $ports) {
-    $listening = Test-LoopbackPort -Port $item.Port
-    Add-Check "Porta $($item.Port)" $(if ($listening) {'ESCUTANDO'} else {'FECHADA'}) $item.Name
+    $listening = Test-TcpPort -Address $item.Address -Port $item.Port
+    Add-Check "Porta $($item.Port)" $(if ($listening) {'ESCUTANDO'} else {'FECHADA'}) ("{0} · {1}" -f $item.Name, $item.Address)
 }
 
 if (-not [string]::IsNullOrWhiteSpace($ServerRoot)) {
@@ -125,4 +155,4 @@ Write-Host 'RESULTADO' -ForegroundColor Cyan
 $checks | Format-Table -AutoSize -Wrap
 Write-Host ''
 Write-Host 'Este diagnóstico não altera Registro, firewall, arquivos de configuração ou credenciais.' -ForegroundColor Green
-Write-Host 'A versão 0.14.0 recebe Bot ESP somente por loopback: servidor e overlay precisam estar na mesma máquina.' -ForegroundColor Yellow
+Write-Host 'Bot ESP: local usa loopback; remoto vincula o IP privado/VPN do overlay e permite apenas o IP privado/VPN do servidor. Não exponha TCP 5106 à internet.' -ForegroundColor Yellow
