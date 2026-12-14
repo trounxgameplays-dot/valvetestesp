@@ -88,7 +88,8 @@ var validBotEsp = new BotEspSnapshot
             MaxsY = 16,
             MaxsZ = 72,
             Health = 100,
-            IsAlive = true
+            IsAlive = true,
+            LineOfSightConfirmed = true
         }
     },
     VisibleEnemyPlayers = new[]
@@ -154,6 +155,17 @@ var deadBotEspTarget = validBotEsp with
 };
 Assert(BotEspSnapshotValidator.Validate(deadBotEspTarget).Any(error => error.Contains("living bots")),
     "The live Bot ESP contract must reject dead targets.");
+
+var occludedBotTarget = validBotEsp with
+{
+    EnemyBots = new[]
+    {
+        validBotEsp.EnemyBots[0] with { LineOfSightConfirmed = false }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(occludedBotTarget)
+        .Any(error => error.Contains("line-of-sight", StringComparison.Ordinal)),
+    "Bot targets without server-confirmed line of sight must be rejected.");
 
 var hiddenHumanTarget = validBotEsp with
 {
