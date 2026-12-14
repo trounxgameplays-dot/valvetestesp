@@ -28,6 +28,29 @@ Assert(!RequestSigning.VerifySignature(
     "private-test-server", signedBody, validSignature),
     "Changing the signed request path must invalidate its HMAC signature.");
 
+const string gsiToken = "projectb-gsi-smoke-token-32-characters";
+var gsiParser = new GsiStateAccumulator();
+const string gsiInitial = """{"auth":{"token":"projectb-gsi-smoke-token-32-characters"},"provider":{"name":"Counter-Strike: Global Offensive"},"map":{"name":"de_mirage","phase":"live","round":7,"team_ct":{"score":4},"team_t":{"score":2}},"round":{"phase":"live"},"player":{"name":"LocalPlayer","state":{"health":87,"armor":100,"money":4200,"helmet":true},"match_stats":{"kills":12,"assists":3,"deaths":6,"mvps":2,"score":18},"weapons":{"weapon_ak47":{"name":"ak47","state":"active","ammo_clip":21,"ammo_reserve":90}}}}""";
+Assert(gsiParser.TryApply(gsiInitial, gsiToken, out var firstGsi, out var gsiError),
+    $"A valid authenticated CS2 GSI payload should be accepted. {gsiError}");
+Assert(firstGsi.MapName == "de_mirage" && firstGsi.Health == 87 &&
+       firstGsi.Armor == 100 && firstGsi.Kills == 12 &&
+       firstGsi.ActiveWeapon == "ak47" && firstGsi.AmmoClip == 21,
+    "The GSI projection should expose local player, match, weapon and map fields.");
+const string gsiDelta = """{"auth":{"token":"projectb-gsi-smoke-token-32-characters"},"previously":{"player":{"state":{"health":87}}},"player":{"state":{"health":64},"match_stats":{"kills":13}}}""";
+Assert(gsiParser.TryApply(gsiDelta, gsiToken, out var deltaGsi, out gsiError),
+    $"A valid GSI delta should be accepted. {gsiError}");
+Assert(deltaGsi.Health == 64 && deltaGsi.Armor == 100 && deltaGsi.Kills == 13 &&
+       deltaGsi.MapName == "de_mirage" && deltaGsi.CtScore == 4 &&
+       deltaGsi.ActiveWeapon == "ak47" && deltaGsi.AmmoClip == 21,
+    "GSI delta updates must merge changed fields without losing untouched current state.");
+Assert(!gsiParser.TryApply(gsiDelta.Replace(gsiToken, "wrong-gsi-token-32-characters"), gsiToken, out _, out var gsiAuthError) &&
+       gsiAuthError == "invalid_gsi_token",
+    "The local GSI receiver must reject payloads with an invalid auth token.");
+Assert(!gsiParser.TryApply("{invalid", gsiToken, out _, out var gsiJsonError) &&
+       gsiJsonError == "invalid_json",
+    "The GSI parser must reject malformed JSON without crashing.");
+
 var validPlayer = new PlayerSnapshot
 {
     PlayerId = "p1",
