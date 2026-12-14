@@ -26,7 +26,7 @@ CounterStrikeSharp is a server-side C# framework for CS2 built on Metamod:Source
 ## Install on the server
 
 1. Build the ProjectB.Cs2Adapter project, or download the ProjectB-Windows-x64 artifact and extract cs2-adapter/.
-2. Copy ProjectB.Cs2Adapter.dll and its .deps.json to game/csgo/addons/counterstrikesharp/plugins/ProjectB.Cs2Adapter/.
+2. Copy ProjectB.Cs2Adapter.dll, ProjectB.Contracts.dll and ProjectB.Cs2Adapter.deps.json together to game/csgo/addons/counterstrikesharp/plugins/ProjectB.Cs2Adapter/. Do not copy CounterStrikeSharp.API.dll or the framework's own dependency DLLs; those are provided by the server's CounterStrikeSharp installation.
 3. Copy server-config/ProjectBObserver.example.json to game/csgo/addons/counterstrikesharp/configs/ProjectBObserver.json.
 4. On the API host, set PROJECTB_API_TOKEN to a random secret of 32+ characters and PROJECTB_SERVER_ID to the same serverId in the plugin config.
 5. Set apiUrl to the API's HTTPS address and set the same apiToken in the server-local config. Do not commit that real config or send the token in chat.
