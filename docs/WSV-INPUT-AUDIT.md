@@ -36,7 +36,7 @@ O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo
 
 - \`GsiHttpReceiver\`: receiver HTTP local de GSI.
 - \`BotEspHttpReceiver\`: receiver autenticado do feed de teste.
-- \`BotEspSnapshot\`: contrato separado para bots (\`bot-slot:\`) e jogadores humanos visíveis (\`player-slot:\`), com confirmação server-side de linha de visão obrigatória para alvos humanos.
+- \`BotEspSnapshot: contrato separado para bots (bot-slot:) e jogadores humanos visíveis (player-slot:), com confirmação server-side de linha de visão obrigatória para ambos os tipos de alvo.
 - \`BotEspOverlayWindow\`: janela WPF transparente/click-through, projeção dos volumes 3D em caixas 2D e atualização do desenho.
 - \`ProjectBObserverPlugin\`: adaptador de servidor com captura periódica e envio autenticado.
 - O feed administrativo geral e o Bot ESP são canais distintos; manter essa separação.
@@ -47,10 +47,10 @@ O Logitech GSI em 5000 é externo e separado. Não modificar o respetivo arquivo
 2. Não executar mudanças de Registro ou permissões globais sem necessidade comprovada.
 3. Manter o overlay de teste ligado a bots e jogadores humanos somente quando o servidor confirmar linha de visão para o observador.
 4. Para rede remota, usar somente IP privado/VPN específico, allowlist do IP de origem do servidor e túnel criptografado; nunca abrir o receiver à internet.
-4. Manter a telemetria administrativa dos participantes em canal próprio; não enviar coordenadas de jogadores humanos ocultos ao overlay de jogo.
-5. Alimentar o overlay por telemetria autenticada, não por leitura/injeção no processo do cliente.
-6. Registrar métricas de frescor, atraso, perda de pacotes, reconexão e validade do mapa.
-7. Não publicar tokens, segredos, SteamIDs crus ou dados pessoais no GitHub.
+5. Manter a telemetria administrativa dos participantes em canal próprio; não enviar coordenadas de jogadores humanos ocultos ao overlay de jogo.
+6. Alimentar o overlay por telemetria autenticada, não por leitura/injeção no processo do cliente.
+7. Registrar métricas de frescor, atraso, perda de pacotes, reconexão e validade do mapa.
+8. Não publicar tokens, segredos, SteamIDs crus ou dados pessoais no GitHub.
 
 ## 5. Critério de aceite desta auditoria
 
