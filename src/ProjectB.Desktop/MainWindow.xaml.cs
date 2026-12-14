@@ -14,6 +14,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using IOPath = System.IO.Path;
 using Microsoft.AspNetCore.SignalR.Client;
 using ProjectB.Contracts;
 
@@ -35,7 +36,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly string _baseUrl = Environment.GetEnvironmentVariable("PROJECTB_API_URL") ?? "http://127.0.0.1:5098/";
     private readonly string _serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
-    private readonly string _mapsDirectory = Path.GetFullPath(Environment.GetEnvironmentVariable("PROJECTB_MAPS_DIR") ?? Path.Combine(AppContext.BaseDirectory, "maps"));
+    private readonly string _mapsDirectory = IOPath.GetFullPath(Environment.GetEnvironmentVariable("PROJECTB_MAPS_DIR") ?? IOPath.Combine(AppContext.BaseDirectory, "maps"));
     private ICollectionView? _playersView;
     private MatchSnapshot? _lastSnapshot;
     private BitmapSource? _mapImage;
@@ -134,12 +135,12 @@ public partial class MainWindow : Window
 
             _hubConnection.On<MatchSnapshot>("snapshot", snapshot =>
             {
-                Dispatcher.BeginInvoke(new Action(() => ApplySnapshot(snapshot, "SignalR")));
+                _ = Dispatcher.BeginInvoke(new Action(() => ApplySnapshot(snapshot, "SignalR")));
             });
 
             _hubConnection.Reconnecting += error =>
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
                     RealtimeText.Text = "SIGNALR RECONNECTING";
                     if (_lastSnapshot is null)
@@ -150,7 +151,7 @@ public partial class MainWindow : Window
 
             _hubConnection.Reconnected += connectionId =>
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
                     RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
                 }));
@@ -161,7 +162,7 @@ public partial class MainWindow : Window
             {
                 if (_transportCts is { IsCancellationRequested: false })
                 {
-                    Dispatcher.BeginInvoke(new Action(() =>
+                    _ = Dispatcher.BeginInvoke(new Action(() =>
                     {
                         RealtimeText.Text = "SIGNALR DISCONNECTED · RETRYING";
                     }));
@@ -208,7 +209,7 @@ public partial class MainWindow : Window
                     try
                     {
                         await connection.StartAsync(cancellation.Token);
-                        Dispatcher.BeginInvoke(new Action(() =>
+                        _ = Dispatcher.BeginInvoke(new Action(() =>
                         {
                             RealtimeText.Text = "SIGNALR CONNECTED · HEARTBEAT 10s";
                         }));
@@ -220,7 +221,7 @@ public partial class MainWindow : Window
                     }
                     catch (Exception)
                     {
-                        Dispatcher.BeginInvoke(new Action(() =>
+                        _ = Dispatcher.BeginInvoke(new Action(() =>
                         {
                             RealtimeText.Text = $"SIGNALR RETRY · NEXT {delay.TotalSeconds:0}s";
                         }));
@@ -534,15 +535,15 @@ public partial class MainWindow : Window
         MapCanvas.Background = (Brush)FindResource("MapGridBrush");
 
         if (string.IsNullOrWhiteSpace(mapName) ||
-            !string.Equals(Path.GetFileName(mapName), mapName, StringComparison.Ordinal) ||
-            mapName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            !string.Equals(IOPath.GetFileName(mapName), mapName, StringComparison.Ordinal) ||
+            mapName.IndexOfAny(IOPath.GetInvalidFileNameChars()) >= 0)
         {
             CalibrationModeCheckBox.ToolTip = "Map image name is invalid.";
             return;
         }
 
         var imagePath = new[] { ".png", ".jpg", ".jpeg" }
-            .Select(extension => Path.Combine(_mapsDirectory, mapName + extension))
+            .Select(extension => IOPath.Combine(_mapsDirectory, mapName + extension))
             .FirstOrDefault(File.Exists);
 
         if (imagePath is null)
@@ -558,7 +559,7 @@ public partial class MainWindow : Window
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-            image.UriSource = new Uri(imagePath, UriKind.Absolute);
+            image.UriSource = new System.Uri(imagePath, System.UriKind.Absolute);
             image.EndInit();
             image.Freeze();
 
