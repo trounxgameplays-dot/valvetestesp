@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using ProjectB.Contracts;
@@ -27,6 +28,45 @@ Assert(!RequestSigning.VerifySignature(
     signingSecret, signedAt, signedNonce, "POST", "/api/v1/events/batch",
     "private-test-server", signedBody, validSignature),
     "Changing the signed request path must invalidate its HMAC signature.");
+
+var localNetworkSettings = new BotEspNetworkSettings();
+Assert(localNetworkSettings.TryResolve(
+        out var localListenAddress,
+        out var localAllowedRemote,
+        out var localEndpoint,
+        out var localNetworkError) &&
+       IPAddress.IsLoopback(localListenAddress) &&
+       localAllowedRemote is null &&
+       localEndpoint == "http://127.0.0.1:5106/",
+    $"Default Bot ESP networking must stay loopback-only. {localNetworkError}");
+
+var privateVpnSettings = new BotEspNetworkSettings
+{
+    Mode = "private-network",
+    ServerIp = "100.91.10.20",
+    OverlayIp = "100.91.10.30"
+};
+Assert(privateVpnSettings.TryResolve(
+        out var remoteListenAddress,
+        out var remoteAllowedAddress,
+        out var remoteEndpoint,
+        out var remoteNetworkError) &&
+       remoteListenAddress.Equals(IPAddress.Parse("100.91.10.30")) &&
+       remoteAllowedAddress?.Equals(IPAddress.Parse("100.91.10.20")) == true &&
+       remoteEndpoint == "http://100.91.10.30:5106/",
+    $"Private/VPN networking must bind to the overlay address and allow exactly the dedicated server source. {remoteNetworkError}");
+
+var publicServerSettings = privateVpnSettings with { ServerIp = "8.8.8.8" };
+Assert(!publicServerSettings.TryResolve(out _, out _, out _, out _),
+    "Public server IPs must be rejected; remote Bot ESP must use a private/VPN address.");
+
+var wildcardOverlaySettings = privateVpnSettings with { OverlayIp = "0.0.0.0" };
+Assert(!wildcardOverlaySettings.TryResolve(out _, out _, out _, out _),
+    "Wildcard listener addresses must be rejected.");
+
+var identicalNetworkSettings = privateVpnSettings with { OverlayIp = privateVpnSettings.ServerIp };
+Assert(!identicalNetworkSettings.TryResolve(out _, out _, out _, out _),
+    "Remote mode must reject identical server and overlay IPs.");
 
 const string gsiToken = "projectb-gsi-smoke-token-32-characters";
 var gsiParser = new GsiStateAccumulator();
@@ -88,7 +128,29 @@ var validBotEsp = new BotEspSnapshot
             MaxsY = 16,
             MaxsZ = 72,
             Health = 100,
-            IsAlive = true
+            IsAlive = true,
+            LineOfSightConfirmed = true
+        }
+    },
+    VisibleEnemyPlayers = new[]
+    {
+        new VisiblePlayerTarget
+        {
+            PlayerId = "player-slot:7",
+            DisplayName = "VISIBLE PLAYER",
+            Team = "T",
+            OriginX = 360,
+            OriginY = -100,
+            OriginZ = 0,
+            MinsX = -16,
+            MinsY = -16,
+            MinsZ = 0,
+            MaxsX = 16,
+            MaxsY = 16,
+            MaxsZ = 72,
+            Health = 91,
+            IsAlive = true,
+            LineOfSightConfirmed = true
         }
     }
 };
@@ -100,6 +162,7 @@ var restoredBotEsp = JsonSerializer.Deserialize<BotEspSnapshot>(serializedBotEsp
 Assert(restoredBotEsp is not null &&
        BotEspSnapshotValidator.Validate(restoredBotEsp).Count == 0 &&
        restoredBotEsp.EnemyBots.Count == 1 &&
+       restoredBotEsp.VisibleEnemyPlayers.Count == 1 &&
        restoredBotEsp.ObserverSteamId == validBotEsp.ObserverSteamId,
     "Bot ESP snapshots must preserve the observer identity, camera and bot-only target list through JSON.");
 
@@ -132,6 +195,28 @@ var deadBotEspTarget = validBotEsp with
 };
 Assert(BotEspSnapshotValidator.Validate(deadBotEspTarget).Any(error => error.Contains("living bots")),
     "The live Bot ESP contract must reject dead targets.");
+
+var occludedBotTarget = validBotEsp with
+{
+    EnemyBots = new[]
+    {
+        validBotEsp.EnemyBots[0] with { LineOfSightConfirmed = false }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(occludedBotTarget)
+        .Any(error => error.Contains("line-of-sight", StringComparison.Ordinal)),
+    "Bot targets without server-confirmed line of sight must be rejected.");
+
+var hiddenHumanTarget = validBotEsp with
+{
+    VisibleEnemyPlayers = new[]
+    {
+        validBotEsp.VisibleEnemyPlayers[0] with { LineOfSightConfirmed = false }
+    }
+};
+Assert(BotEspSnapshotValidator.Validate(hiddenHumanTarget)
+        .Any(error => error.Contains("line-of-sight", StringComparison.Ordinal)),
+    "Human player targets without server-confirmed line of sight must be rejected.");
 
 
 var validPlayer = new PlayerSnapshot

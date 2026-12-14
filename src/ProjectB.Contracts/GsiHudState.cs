@@ -69,7 +69,7 @@ public sealed class GsiStateAccumulator
             return false;
         }
 
-        var suppliedToken = ReadString(incoming["auth"]?["token"]) ?? string.Empty;
+        var suppliedToken = ReadString(Child(Child(incoming, "auth"), "token")) ?? string.Empty;
         if (!TokenMatches(suppliedToken, expectedToken))
         {
             error = "invalid_gsi_token";
@@ -115,13 +115,13 @@ public sealed class GsiStateAccumulator
 
     private static GsiHudSnapshot Project(JsonObject state)
     {
-        var provider = state["provider"];
-        var map = state["map"];
-        var round = state["round"];
-        var player = state["player"];
-        var playerState = player?["state"];
-        var matchStats = player?["match_stats"];
-        var weapons = player?["weapons"];
+        var provider = Child(state, "provider");
+        var map = Child(state, "map");
+        var round = Child(state, "round");
+        var player = Child(state, "player");
+        var playerState = Child(player, "state");
+        var matchStats = Child(player, "match_stats");
+        var weapons = Child(player, "weapons");
 
         string? activeWeapon = null;
         int? clip = null;
@@ -131,16 +131,16 @@ public sealed class GsiStateAccumulator
         {
             foreach (var weapon in weaponObject)
             {
-                if (!string.Equals(ReadString(weapon.Value?["state"]), "active", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(ReadString(Child(weapon.Value, "state")), "active", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                activeWeapon = ReadString(weapon.Value?["name"]);
+                activeWeapon = ReadString(Child(weapon.Value, "name"));
                 if (string.IsNullOrWhiteSpace(activeWeapon))
                     activeWeapon = weapon.Key.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase)
                         ? weapon.Key[7..]
                         : weapon.Key;
-                clip = ReadInt(weapon.Value?["ammo_clip"]);
-                reserve = ReadInt(weapon.Value?["ammo_reserve"]);
+                clip = ReadInt(Child(weapon.Value, "ammo_clip"));
+                reserve = ReadInt(Child(weapon.Value, "ammo_reserve"));
                 break;
             }
         }
@@ -148,29 +148,32 @@ public sealed class GsiStateAccumulator
         return new GsiHudSnapshot
         {
             UpdatedAtUtc = DateTimeOffset.UtcNow,
-            ProviderSteamId = ReadString(provider?["steamid"]),
-            MapName = ReadString(map?["name"]),
-            MapPhase = ReadString(map?["phase"]),
-            RoundPhase = ReadString(round?["phase"]),
-            RoundNumber = ReadInt(map?["round"]),
-            CtScore = ReadInt(map?["team_ct"]?["score"]),
-            TScore = ReadInt(map?["team_t"]?["score"]),
-            PlayerName = ReadString(player?["name"]),
-            Health = ReadInt(playerState?["health"]),
-            Armor = ReadInt(playerState?["armor"]),
-            Money = ReadInt(playerState?["money"]),
-            Helmet = ReadBool(playerState?["helmet"]),
-            DefuseKit = ReadBool(playerState?["defusekit"]),
-            Kills = ReadInt(matchStats?["kills"]),
-            Assists = ReadInt(matchStats?["assists"]),
-            Deaths = ReadInt(matchStats?["deaths"]),
-            Mvps = ReadInt(matchStats?["mvps"]),
-            Score = ReadInt(matchStats?["score"]),
+            ProviderSteamId = ReadString(Child(provider, "steamid")),
+            MapName = ReadString(Child(map, "name")),
+            MapPhase = ReadString(Child(map, "phase")),
+            RoundPhase = ReadString(Child(round, "phase")),
+            RoundNumber = ReadInt(Child(map, "round")),
+            CtScore = ReadInt(Child(Child(map, "team_ct"), "score")),
+            TScore = ReadInt(Child(Child(map, "team_t"), "score")),
+            PlayerName = ReadString(Child(player, "name")),
+            Health = ReadInt(Child(playerState, "health")),
+            Armor = ReadInt(Child(playerState, "armor")),
+            Money = ReadInt(Child(playerState, "money")),
+            Helmet = ReadBool(Child(playerState, "helmet")),
+            DefuseKit = ReadBool(Child(playerState, "defusekit")),
+            Kills = ReadInt(Child(matchStats, "kills")),
+            Assists = ReadInt(Child(matchStats, "assists")),
+            Deaths = ReadInt(Child(matchStats, "deaths")),
+            Mvps = ReadInt(Child(matchStats, "mvps")),
+            Score = ReadInt(Child(matchStats, "score")),
             ActiveWeapon = activeWeapon,
             AmmoClip = clip,
             AmmoReserve = reserve
         };
     }
+
+    private static JsonNode? Child(JsonNode? parent, string key) =>
+        parent is JsonObject obj && obj.TryGetPropertyValue(key, out var value) ? value : null;
 
     private static bool TokenMatches(string supplied, string expected)
     {

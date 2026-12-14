@@ -1,11 +1,33 @@
-# Project B — GSI HUD + Bot ESP (cinco comandos)
+# Project B — GSI HUD + ESP de servidor (versão 0.14.0)
 
-Esta linha de entrega evolui o overlay GSI existente e adiciona um feed Bot ESP separado de um servidor dedicado CounterStrikeSharp autorizado.
+## Arquitetura
 
-1. **Comando 1 — identidade e contrato:** extrai `provider.steamid` do GSI; adiciona `BotEspSnapshot` com uma câmera humana e uma lista `EnemyBots` restrita por validação a IDs `bot-slot:`, time adversário e bots vivos.
-2. **Comando 2 — captura no servidor:** o plugin procura um único observador humano pelo SteamID, usa sua câmera e inclui somente controladores para os quais `IsBot == true` e cujo time é o adversário. O modo funciona sem habilitar a telemetria geral de jogadores.
-3. **Comando 3 — transporte local autenticado:** o overlay gera um token aleatório e escuta somente em `127.0.0.1:5106/bot-esp`; o servidor dedicado local envia snapshots Bot ESP com Bearer token. A integração GSI continua isolada na porta 5105.
-4. **Comando 4 — caixas em perspectiva:** uma janela WPF transparente e click-through projeta os oito cantos dos volumes de colisão dos bots em caixas 2D, com nome/time/HP. Não faz teste de oclusão, portanto caixas dos bots enviados podem continuar visíveis atrás de paredes.
-5. **Comando 5 — pacote e aceitação:** compila o EXE, o plugin e o ZIP com documentação; testa o validador bot-only e preserva a HUD GSI. O teste real é executado no servidor dedicado privado local com bots.
+O Project B possui dois canais separados:
 
-O Bot ESP não é alimentado pelo cenário sintético TrainingLab nem pela leitura posterior de demos. Ele depende do adaptador CounterStrikeSharp no servidor dedicado. O primeiro pacote exige que servidor e overlay estejam na mesma máquina; não expõe o receiver na LAN.
+- HUD local: recebe o Game State Integration do CS2 em 127.0.0.1:5105.
+- Feed ESP: o plugin CounterStrikeSharp do servidor dedicado envia snapshots autenticados ao overlay por TCP 5106.
+
+O feed contém bots adversários vivos e jogadores humanos adversários vivos somente quando o servidor confirma linha de visão ao próprio alvo em três regiões do corpo (cabeça, tronco e parte inferior). Bots usam EnemyBots; humanos visíveis usam VisibleEnemyPlayers. O contrato rejeita alvos sem LineOfSightConfirmed=true.
+
+## Conexão
+
+A versão 0.14.0 oferece dois modos:
+
+1. Local: receiver vinculado a 127.0.0.1:5106; dedicado e overlay na mesma máquina.
+2. Remoto restrito: receiver vinculado a um IPv4 privado/VPN específico do PC do overlay e allowlist de um único IPv4 privado/VPN do servidor. O plugin envia ao endpoint do overlay gravado em bot-esp-server-config.json.
+
+O transporte remoto ainda usa HTTP com bearer token e não possui TLS próprio. Por isso, só deve ser utilizado dentro de VPN privada criptografada ou de uma rede de laboratório isolada. Não usar IP público, encaminhamento de porta no roteador ou exposição na internet. Relay multi-servidor ainda não faz parte desta versão.
+
+## Interface
+
+A janela principal 0.14.0 traz dashboard moderno para GSI, saúde, armadura, placar, dinheiro, K/D/A, arma/munição e painel de conexão do servidor. O painel mostra estado do receiver e do último feed recebido; snapshots antigos são marcados como desatualizados.
+
+## Instalação
+
+O adaptador é um plugin de servidor dedicado CounterStrikeSharp, não um componente para a pasta do cliente CS2. O instalador guiado seleciona o JSON gerado pelo overlay, a pasta plugins do servidor e o arquivo ProjectBObserver.json, preservando os demais campos e criando backup.
+
+A partida local comum com bots não fornece feed do adaptador. O teste exige uma instância dedicada com CounterStrikeSharp.
+
+## Limites de validação
+
+A CI valida compilação, contratos, filtros de linha de visão, endereços privados/VPN e sintaxe dos scripts. Ela não inicia um servidor CS2 nem confirma o comportamento do plugin no host do operador. O aceite final exige uma sessão de teste autorizada.

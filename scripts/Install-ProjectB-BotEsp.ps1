@@ -12,6 +12,8 @@ if (-not (Test-IsAdministrator)) {
     exit
 }
 
+Add-Type -AssemblyName System.Windows.Forms
+
 $packageRoot = Split-Path -Parent $PSScriptRoot
 $pluginSource = Join-Path $packageRoot "server-plugin"
 $requiredPluginFiles = @("ProjectB.Cs2Adapter.dll", "ProjectB.Contracts.dll")
@@ -20,22 +22,78 @@ foreach ($file in $requiredPluginFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $pluginSource $file))) { throw "Arquivo ausente no pacote: $file" }
 }
 
-$snippetPath = Join-Path $env:LOCALAPPDATA "ProjectB\bot-esp-server-config.json"
-if (-not (Test-Path -LiteralPath $snippetPath)) {
-    throw "Snippet Bot ESP não encontrado. Abra primeiro o Project B, confirme GSI CONECTADO e execute novamente."
+# Ask for the config snippet so the installer also works when the overlay and
+# the dedicated server are on different computers.
+$snippetDialog = New-Object System.Windows.Forms.OpenFileDialog
+$snippetDialog.Title = "Selecione bot-esp-server-config.json gerado pelo overlay"
+$snippetDialog.Filter = "Project B Bot ESP config (bot-esp-server-config.json)|bot-esp-server-config.json|JSON (*.json)|*.json"
+$snippetDialog.CheckFileExists = $true
+$snippetDialog.FileName = "bot-esp-server-config.json"
+$localProjectB = Join-Path $env:LOCALAPPDATA "ProjectB"
+if (Test-Path -LiteralPath $localProjectB -PathType Container) {
+    $snippetDialog.InitialDirectory = $localProjectB
 }
-$snippet = Get-Content -LiteralPath $snippetPath -Raw | ConvertFrom-Json
-if (-not $snippet.enableBotEsp -or [string]::IsNullOrWhiteSpace($snippet.botEspObserverSteamId) -or
-    [string]::IsNullOrWhiteSpace($snippet.botEspToken) -or $snippet.botEspToken.Length -lt 32 -or
-    $snippet.botEspEndpoint -ne "http://127.0.0.1:5106/") {
-    throw "O snippet Bot ESP está incompleto ou não aponta para o receiver local esperado."
+if ($snippetDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+    Write-Host "Cancelado. Nenhum arquivo alterado."
+    return
 }
 
-Add-Type -AssemblyName System.Windows.Forms
+$snippetPath = $snippetDialog.FileName
+$snippet = Get-Content -LiteralPath $snippetPath -Raw | ConvertFrom-Json
+if (-not $snippet.enableBotEsp -or
+    [string]::IsNullOrWhiteSpace($snippet.botEspObserverSteamId) -or
+    $snippet.botEspObserverSteamId -notmatch '^\d{15,20}$' -or
+    [string]::IsNullOrWhiteSpace($snippet.botEspToken) -or
+    $snippet.botEspToken.Length -lt 32) {
+    throw "O snippet Bot ESP está incompleto ou inválido."
+}
+
+$endpointUri = $null
+if (-not [Uri]::TryCreate([string]$snippet.botEspEndpoint, [UriKind]::Absolute, [ref]$endpointUri)) {
+    throw "botEspEndpoint não é uma URL válida."
+}
+$endpointIp = $null
+if (-not [System.Net.IPAddress]::TryParse($endpointUri.Host, [ref]$endpointIp)) {
+    throw "botEspEndpoint deve usar um endereço IPv4 literal, não hostname."
+}
+$endpointBytes = $endpointIp.GetAddressBytes()
+$isPrivate = ($endpointIp.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) -and (
+    $endpointBytes[0] -eq 10 -or
+    ($endpointBytes[0] -eq 172 -and $endpointBytes[1] -ge 16 -and $endpointBytes[1] -le 31) -or
+    ($endpointBytes[0] -eq 192 -and $endpointBytes[1] -eq 168) -or
+    ($endpointBytes[0] -eq 100 -and $endpointBytes[1] -ge 64 -and $endpointBytes[1] -le 127)
+)
+$isLoopback = [System.Net.IPAddress]::IsLoopback($endpointIp)
+if ($endpointUri.Scheme -ne "http" -or
+    $endpointUri.Port -ne 5106 -or
+    $endpointUri.AbsolutePath -ne "/" -or
+    (-not $isLoopback -and -not $isPrivate)) {
+    throw "Endpoint deve ser HTTP na porta 5106 e apontar para loopback ou IPv4 privado/VPN."
+}
+
+if (-not $isLoopback) {
+    $newLine = [Environment]::NewLine
+    $message = "O feed será enviado a $($endpointUri.Host):5106 por HTTP." + $newLine + $newLine +
+        "Continue somente se este endereço pertence ao PC do overlay e a comunicação passa por VPN privada criptografada (WireGuard/Tailscale) ou LAN de laboratório isolada. Não use IP público nem redirecionamento de porta no roteador." + $newLine + $newLine +
+        "Deseja continuar?"
+    $answer = [System.Windows.Forms.MessageBox]::Show(
+        $message,
+        "Project B — confirmar rede privada",
+        [System.Windows.Forms.MessageBoxButtons]::OKCancel,
+        [System.Windows.Forms.MessageBoxIcon]::Warning)
+    if ($answer -ne [System.Windows.Forms.DialogResult]::OK) {
+        Write-Host "Cancelado. Nenhum arquivo alterado."
+        return
+    }
+}
+
 $folderDialog = New-Object System.Windows.Forms.FolderBrowserDialog
 $folderDialog.Description = "Selecione a pasta plugins do CounterStrikeSharp no SERVIDOR DEDICADO: game\csgo\addons\counterstrikesharp\plugins"
 $folderDialog.ShowNewFolderButton = $false
-if ($folderDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Write-Host "Cancelado. Nenhum arquivo alterado."; return }
+if ($folderDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+    Write-Host "Cancelado. Nenhum arquivo alterado."
+    return
+}
 
 $pluginDestination = Join-Path $folderDialog.SelectedPath "ProjectB.Cs2Adapter"
 New-Item -ItemType Directory -Force -Path $pluginDestination | Out-Null
@@ -90,6 +148,6 @@ Write-Host "PROJECT B BOT ESP INSTALADO" -ForegroundColor Green
 Write-Host "Plugin: $pluginDestination"
 Write-Host "Configuração: $configPath"
 if (Test-Path -LiteralPath $backupPath) { Write-Host "Backup: $backupPath" }
-Write-Host "Observer: $($serverConfig.botEspObserverSteamId)"
+Write-Host "Identidade do observador configurada (SteamID oculto)."
 Write-Host "Endpoint: $($serverConfig.botEspEndpoint)"
 Write-Host "Token oculto. Reinicie o servidor dedicado para carregar o plugin."

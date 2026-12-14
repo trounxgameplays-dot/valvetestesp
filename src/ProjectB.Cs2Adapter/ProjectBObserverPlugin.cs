@@ -111,7 +111,7 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     TimerFlags.REPEAT);
 
                 Logger.LogInformation(
-                    "Bot-only ESP enabled for observer SteamID {ObserverSteamId}; local endpoint {Endpoint}; interval {Interval} ms.",
+                    "ESP enabled for observer SteamID {ObserverSteamId}; local endpoint {Endpoint}; interval {Interval} ms.",
                     _config.BotEspObserverSteamId,
                     _config.BotEspEndpoint,
                     _config.BotEspCaptureIntervalMs);
@@ -745,6 +745,11 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             if (observerOrigin is null)
                 return;
 
+            var observerEye = new Vector(
+                observerOrigin.X + viewOffset.X,
+                observerOrigin.Y + viewOffset.Y,
+                observerOrigin.Z + viewOffset.Z);
+
             var observerTeam = MapTeam(observer.Team);
             var cameraServices = observerPawn.CameraServices as CCSPlayerBase_CameraServices;
             var fieldOfView = cameraServices is null || cameraServices.FOV == 0
@@ -772,6 +777,17 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     if (origin is null || collision is null)
                         continue;
 
+                    // Bots use the same server-side three-point visibility check as
+                    // human targets; occluded bot coordinates are omitted.
+                    if (!HasConfirmedLineOfSight(
+                            observerPawn,
+                            observerEye,
+                            botPawn,
+                            origin,
+                            collision.Mins,
+                            collision.Maxs))
+                        continue;
+
                     var botName = string.IsNullOrWhiteSpace(controller.PlayerName)
                         ? $"BOT {controller.Slot}"
                         : controller.PlayerName.Trim();
@@ -793,13 +809,79 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                         MaxsY = collision.Maxs.Y,
                         MaxsZ = collision.Maxs.Z,
                         Health = Math.Clamp(botPawn.Health, 0, 100),
-                        IsAlive = true
+                        IsAlive = true,
+                        LineOfSightConfirmed = true
                     });
                 }
                 catch (Exception exception)
                 {
                     Logger.LogDebug(
                         "Skipping a bot whose server entity was unavailable during Bot ESP capture: {Message}",
+                        exception.Message);
+                }
+            }
+
+            var visiblePlayers = new List<VisiblePlayerTarget>(8);
+            foreach (var controller in Utilities.GetPlayers())
+            {
+                try
+                {
+                    if (!controller.IsValid ||
+                        controller.IsBot ||
+                        controller.SteamID == observer.SteamID ||
+                        controller.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) ||
+                        controller.Team == observer.Team ||
+                        !controller.PlayerPawn.IsValid ||
+                        controller.PlayerPawn.Value is not { IsValid: true } targetPawn ||
+                        targetPawn.Health <= 0)
+                        continue;
+
+                    var targetOrigin = targetPawn.AbsOrigin;
+                    var targetCollision = targetPawn.Collision;
+                    if (targetOrigin is null || targetCollision is null)
+                        continue;
+
+                    // Human targets use the same three-point server-side visibility
+                    // filter as bots. A wall or another occluder prevents their
+                    // coordinates from entering the outgoing snapshot.
+                    if (!HasConfirmedLineOfSight(
+                            observerPawn,
+                            observerEye,
+                            targetPawn,
+                            targetOrigin,
+                            targetCollision.Mins,
+                            targetCollision.Maxs))
+                        continue;
+
+                    var playerName = string.IsNullOrWhiteSpace(controller.PlayerName)
+                        ? $"PLAYER {controller.Slot}"
+                        : controller.PlayerName.Trim();
+                    if (playerName.Length > 40)
+                        playerName = playerName[..40];
+
+                    visiblePlayers.Add(new VisiblePlayerTarget
+                    {
+                        PlayerId = $"player-slot:{controller.Slot}",
+                        DisplayName = playerName,
+                        Team = MapTeam(controller.Team),
+                        OriginX = targetOrigin.X,
+                        OriginY = targetOrigin.Y,
+                        OriginZ = targetOrigin.Z,
+                        MinsX = targetCollision.Mins.X,
+                        MinsY = targetCollision.Mins.Y,
+                        MinsZ = targetCollision.Mins.Z,
+                        MaxsX = targetCollision.Maxs.X,
+                        MaxsY = targetCollision.Maxs.Y,
+                        MaxsZ = targetCollision.Maxs.Z,
+                        Health = Math.Clamp(targetPawn.Health, 0, 100),
+                        IsAlive = true,
+                        LineOfSightConfirmed = true
+                    });
+                }
+                catch (Exception exception)
+                {
+                    Logger.LogDebug(
+                        "Skipping a player without a valid server visibility result: {Message}",
                         exception.Message);
                 }
             }
@@ -824,12 +906,13 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     Yaw = observerPawn.EyeAngles.Y,
                     FieldOfView = fieldOfView
                 },
-                EnemyBots = bots
+                EnemyBots = bots,
+                VisibleEnemyPlayers = visiblePlayers
             };
 
             if (BotEspSnapshotValidator.Validate(snapshot).Count > 0)
             {
-                Logger.LogDebug("Bot ESP snapshot rejected by the bot-only contract validator.");
+                Logger.LogDebug("ESP snapshot rejected by the contract validator.");
                 return;
             }
 
@@ -842,6 +925,44 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         {
             Logger.LogDebug("Bot ESP capture skipped: {Message}", exception.Message);
         }
+    }
+
+    private static bool HasConfirmedLineOfSight(
+        CCSPlayerPawn observerPawn,
+        Vector observerEye,
+        CCSPlayerPawn targetPawn,
+        Vector targetOrigin,
+        Vector collisionMins,
+        Vector collisionMaxs)
+    {
+        var height = collisionMaxs.Z - collisionMins.Z;
+        if (!float.IsFinite(height) || height < 32 || height > 256)
+            return false;
+
+        var sampleHeights = new[]
+        {
+            collisionMins.Z + height * 0.78f,
+            collisionMins.Z + height * 0.50f,
+            collisionMins.Z + height * 0.22f
+        };
+
+        foreach (var sampleHeight in sampleHeights)
+        {
+            var endpoint = new Vector(
+                targetOrigin.X,
+                targetOrigin.Y,
+                targetOrigin.Z + sampleHeight);
+
+            var trace = Trace.TraceEndShape(observerEye, endpoint, observerPawn);
+            if (!trace.DidHit())
+                return false;
+
+            var hit = trace.HitEntity();
+            if (hit is null || !hit.IsValid || hit.Index != targetPawn.Index)
+                return false;
+        }
+
+        return true;
     }
 
     private async Task SendBotEspSnapshotAsync(
@@ -1065,10 +1186,18 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 throw new InvalidOperationException("botEspToken must contain at least 32 characters.");
             if (config.BotEspCaptureIntervalMs is < 50 or > 500)
                 throw new InvalidOperationException("botEspCaptureIntervalMs must be between 50 and 500.");
-            if (!Uri.TryCreate(config.BotEspEndpoint, UriKind.Absolute, out var botEspUri) ||
-                botEspUri.Scheme != Uri.UriSchemeHttp ||
-                !botEspUri.IsLoopback)
-                throw new InvalidOperationException("botEspEndpoint must be a local loopback HTTP address on the overlay PC.");
+            var validBotEspEndpoint =
+                Uri.TryCreate(config.BotEspEndpoint, UriKind.Absolute, out var botEspUri) &&
+                botEspUri.Scheme == Uri.UriSchemeHttp &&
+                botEspUri.Port == 5106 &&
+                botEspUri.AbsolutePath == "/" &&
+                (botEspUri.IsLoopback ||
+                 (System.Net.IPAddress.TryParse(botEspUri.Host, out var botEspAddress) &&
+                  BotEspNetworkSettings.IsPrivateOrVpnIPv4(botEspAddress)));
+
+            if (!validBotEspEndpoint)
+                throw new InvalidOperationException(
+                    "botEspEndpoint must use HTTP port 5106 and point to localhost or a private/VPN IPv4 address on the overlay PC. Remote mode must use an encrypted VPN or isolated lab network.");
         }
     }
 
