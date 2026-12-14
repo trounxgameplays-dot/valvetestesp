@@ -1,17 +1,18 @@
-# Overlay commands 4–5 — packaging and acceptance
+# Comandos 4–5 — overlay Bot ESP, pacote e teste
 
-## Command 4 — Windows packaging
+## Comando 4 — caixas 2D em perspectiva
 
-- Publishes `ProjectB.Overlay.exe` as a self-contained win-x64 executable that can be opened directly.
-- The release artifact contains the standalone EXE and a small ZIP with the same EXE plus setup/troubleshooting documentation.
-- The application starts its own loopback GSI receiver and installs its unique GSI config on first launch.
-- The application runs as the normal Windows user. It requests UAC only when it must copy its unique GSI config into the protected CS2 install folder.
+- O plugin CounterStrikeSharp envia a câmera de um único observador humano e somente bots vivos do time adversário.
+- A caixa é calculada a partir dos oito cantos do volume de colisão informado pelo servidor.
+- Uma janela WPF de tela inteira, transparente, topmost e click-through desenha as caixas, nome e HP.
+- Atalho global `Ctrl+Shift+E` mostra/oculta a camada; o botão **ESP BOT** na HUD faz o mesmo.
+- Não existe teste de oclusão, então os alvos bot enviados podem permanecer visíveis atrás de paredes. Não são transmitidas coordenadas de outros humanos pela rota Bot ESP.
 
-## Command 5 — first-run acceptance
+## Comando 5 — pacote e aceite
 
-- The current Windows workflow builds and checks the overlay EXE as part of release packaging; no separate setup wizard or API install is required.
-- Smoke tests cover GSI token validation, malformed JSON handling, initial payload projection and delta merge behavior.
-- The user test is deliberately small: install, open the overlay, approve the one-time file copy prompt if shown, launch CS2, and report whether the HUD changes to GSI connected.
-- Hotkeys: Ctrl+Shift+O toggles visibility; Ctrl+Shift+Q exits.
-- Do not expect the topmost desktop window to overlay exclusive fullscreen. Use borderless or windowed CS2 mode if necessary.
-- A passing CI build is not represented as a successful live game test. The actual user's CS2 build and Windows display mode must be tested on the target PC.
+- O pacote 0.13.0 contém o executável, DLL do adaptador, ProjectB.Contracts, script de mesclagem e documentação.
+- Os testes automatizados cobrem snapshots válidos, IDs não bot, bots do mesmo time e bots mortos.
+- A CI valida compilação e testes. A instalação do plugin e a partida com bots precisam ser verificadas no servidor dedicado local do usuário.
+- O servidor dedicado precisa estar na mesma máquina do overlay nesta versão, pois o receiver só escuta em loopback.
+- O modo de telemetria geral continua desativado por padrão; o Bot ESP não o habilita.
+
