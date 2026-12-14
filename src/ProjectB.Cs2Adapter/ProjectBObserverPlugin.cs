@@ -804,6 +804,76 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                 }
             }
 
+            var visiblePlayers = new List<VisiblePlayerTarget>(8);
+            foreach (var controller in Utilities.GetPlayers())
+            {
+                try
+                {
+                    if (!controller.IsValid ||
+                        controller.IsBot ||
+                        controller.SteamID == observer.SteamID ||
+                        controller.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) ||
+                        controller.Team == observer.Team ||
+                        !controller.PlayerPawn.IsValid ||
+                        controller.PlayerPawn.Value is not { IsValid: true } targetPawn ||
+                        targetPawn.Health <= 0)
+                        continue;
+
+                    var targetOrigin = targetPawn.AbsOrigin;
+                    var targetCollision = targetPawn.Collision;
+                    if (targetOrigin is null || targetCollision is null)
+                        continue;
+
+                    var observerEye = new Vector(
+                        observerOrigin.X + viewOffset.X,
+                        observerOrigin.Y + viewOffset.Y,
+                        observerOrigin.Z + viewOffset.Z);
+
+                    // Human targets are included only when three server-side traces
+                    // (head, torso and lower body) all hit that exact pawn. A wall or
+                    // another occluder therefore prevents its coordinates being sent.
+                    if (!HasConfirmedLineOfSight(
+                            observerPawn,
+                            observerEye,
+                            targetPawn,
+                            targetOrigin,
+                            targetCollision.Mins,
+                            targetCollision.Maxs))
+                        continue;
+
+                    var playerName = string.IsNullOrWhiteSpace(controller.PlayerName)
+                        ? $"PLAYER {controller.Slot}"
+                        : controller.PlayerName.Trim();
+                    if (playerName.Length > 40)
+                        playerName = playerName[..40];
+
+                    visiblePlayers.Add(new VisiblePlayerTarget
+                    {
+                        PlayerId = $"player-slot:{controller.Slot}",
+                        DisplayName = playerName,
+                        Team = MapTeam(controller.Team),
+                        OriginX = targetOrigin.X,
+                        OriginY = targetOrigin.Y,
+                        OriginZ = targetOrigin.Z,
+                        MinsX = targetCollision.Mins.X,
+                        MinsY = targetCollision.Mins.Y,
+                        MinsZ = targetCollision.Mins.Z,
+                        MaxsX = targetCollision.Maxs.X,
+                        MaxsY = targetCollision.Maxs.Y,
+                        MaxsZ = targetCollision.Maxs.Z,
+                        Health = Math.Clamp(targetPawn.Health, 0, 100),
+                        IsAlive = true,
+                        LineOfSightConfirmed = true
+                    });
+                }
+                catch (Exception exception)
+                {
+                    Logger.LogDebug(
+                        "Skipping a player without a valid server visibility result: {Message}",
+                        exception.Message);
+                }
+            }
+
             var snapshot = new BotEspSnapshot
             {
                 SchemaVersion = 1,
@@ -824,7 +894,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
                     Yaw = observerPawn.EyeAngles.Y,
                     FieldOfView = fieldOfView
                 },
-                EnemyBots = bots
+                EnemyBots = bots,
+                VisibleEnemyPlayers = visiblePlayers
             };
 
             if (BotEspSnapshotValidator.Validate(snapshot).Count > 0)
@@ -842,6 +913,41 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         {
             Logger.LogDebug("Bot ESP capture skipped: {Message}", exception.Message);
         }
+    }
+
+    private static bool HasConfirmedLineOfSight(
+        CCSPlayerPawn observerPawn,
+        Vector observerEye,
+        CCSPlayerPawn targetPawn,
+        Vector targetOrigin,
+        Vector collisionMins,
+        Vector collisionMaxs)
+    {
+        var height = collisionMaxs.Z - collisionMins.Z;
+        if (!float.IsFinite(height) || height < 32 || height > 256)
+            return false;
+
+        var sampleHeights = new[]
+        {
+            collisionMins.Z + height * 0.78f,
+            collisionMins.Z + height * 0.50f,
+            collisionMins.Z + height * 0.22f
+        };
+
+        foreach (var sampleHeight in sampleHeights)
+        {
+            var endpoint = new Vector(
+                targetOrigin.X,
+                targetOrigin.Y,
+                targetOrigin.Z + sampleHeight);
+
+            var trace = Trace.TraceEndShape(observerEye, endpoint, observerPawn);
+            var hit = trace.HitEntity();
+            if (hit is null || !hit.IsValid || hit.Index != targetPawn.Index)
+                return false;
+        }
+
+        return true;
     }
 
     private async Task SendBotEspSnapshotAsync(
