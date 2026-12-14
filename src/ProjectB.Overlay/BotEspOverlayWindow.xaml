@@ -1,0 +1,11 @@
+<Window x:Class="ProjectB.Overlay.BotEspOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Project B Bot ESP"
+        WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        Focusable="False" WindowStartupLocation="Manual"
+        Loaded="Window_Loaded" Closed="Window_Closed">
+    <Canvas x:Name="OverlayCanvas" Background="Transparent" IsHitTestVisible="False"/>
+</Window>
