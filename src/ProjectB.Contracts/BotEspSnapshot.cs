@@ -1,9 +1,9 @@
 namespace ProjectB.Contracts;
 
 /// <summary>
-/// Dedicated-server feed for the Project B bot-only test overlay.
-/// This contract deliberately carries one human observer camera and enemy bots only.
-/// It must never be populated with human opponent coordinates.
+/// Dedicated-server feed for the Project B entity overlay.
+/// Human opponent targets are allowed only when the server confirms line of sight
+/// to head, torso and lower-body sample points. Occluded human coordinates are excluded.
 /// </summary>
 public sealed record BotEspSnapshot
 {
