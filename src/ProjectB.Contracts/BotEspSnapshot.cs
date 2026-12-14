@@ -119,7 +119,7 @@ public static class BotEspSnapshotValidator
                     errors.Add($"Bot {bot.BotId} requires a display name of at most 40 characters.");
                 if (bot.Team is not ("T" or "CT"))
                     errors.Add($"Invalid team for bot {bot.BotId}.");
-                else if (snapshot.ObserverTeam is "T" or "CT" && bot.Team == snapshot.ObserverTeam)
+                else if ((snapshot.ObserverTeam is "T" or "CT") && bot.Team == snapshot.ObserverTeam)
                     errors.Add($"Bot {bot.BotId} must be on the observer's opposing team.");
 
                 var values = new[]
