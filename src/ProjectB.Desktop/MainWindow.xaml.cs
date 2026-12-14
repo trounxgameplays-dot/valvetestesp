@@ -33,6 +33,9 @@ public partial class MainWindow : Window
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly ObservableCollection<PlayerRow> _players = new();
+    private readonly ObservableCollection<EventRow> _events = new();
+    private readonly HashSet<string> _knownEventIds = new(StringComparer.Ordinal);
+    private ICollectionView? _eventsView;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly string _baseUrl = Environment.GetEnvironmentVariable("PROJECTB_API_URL") ?? "http://127.0.0.1:5098/";
     private readonly string _serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
@@ -46,6 +49,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _transportCts;
     private int _reconnectLoopRunning;
     private bool _polling;
+    private bool _pollingEvents;
 
     public MainWindow()
     {
@@ -54,6 +58,9 @@ public partial class MainWindow : Window
         _playersView = CollectionViewSource.GetDefaultView(_players);
         _playersView.Filter = FilterPlayer;
         PlayersList.ItemsSource = _playersView;
+        _eventsView = CollectionViewSource.GetDefaultView(_events);
+        _eventsView.Filter = FilterEvent;
+        EventsList.ItemsSource = _eventsView;
         MapCanvas.MouseLeftButtonDown += MapCanvas_MouseLeftButtonDown;
 
         var configuredMapName = Environment.GetEnvironmentVariable("PROJECTB_MAP_NAME");
@@ -72,6 +79,7 @@ public partial class MainWindow : Window
             _timer.Start();
             await StartRealtimeAsync();
             await PollAsync();
+            await PollEventsAsync();
         };
 
         Closed += async (_, _) =>
@@ -96,7 +104,7 @@ public partial class MainWindow : Window
             _http.Dispose();
         };
 
-        _timer.Tick += async (_, _) => await PollAsync();
+        _timer.Tick += async (_, _) => { await PollAsync(); await PollEventsAsync(); };
         SizeChanged += (_, _) => DrawPlayers();
         MapCanvas.SizeChanged += (_, _) => DrawPlayers();
     }
@@ -136,6 +144,11 @@ public partial class MainWindow : Window
             _hubConnection.On<MatchSnapshot>("snapshot", snapshot =>
             {
                 _ = Dispatcher.BeginInvoke(new Action(() => ApplySnapshot(snapshot, "SignalR")));
+            });
+
+            _hubConnection.On<MatchEventBatch>("events", batch =>
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() => ApplyEvents(batch.Events, "SignalR")));
             });
 
             _hubConnection.Reconnecting += error =>
@@ -312,6 +325,128 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private async Task PollEventsAsync()
+    {
+        if (_pollingEvents || _http.DefaultRequestHeaders.Authorization is null)
+            return;
+
+        _pollingEvents = true;
+        try
+        {
+            var query = "?limit=150";
+            if (_lastSnapshot is not null)
+                query += "&matchId=" + Uri.EscapeDataString(_lastSnapshot.MatchId);
+
+            using var response = await _http.GetAsync(
+                new Uri(new Uri(_baseUrl), "api/v1/events" + query));
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return;
+
+            response.EnsureSuccessStatusCode();
+            var events = await response.Content.ReadFromJsonAsync<List<MatchEvent>>();
+            if (events is not null)
+                ApplyEvents(events, "HTTP fallback");
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            TaskCanceledException or
+            InvalidOperationException or
+            UriFormatException or
+            JsonException)
+        {
+            // The event stream can recover through the next SignalR message or fallback poll.
+        }
+        finally
+        {
+            _pollingEvents = false;
+        }
+    }
+
+    private void ApplyEvents(IEnumerable<MatchEvent> incoming, string source)
+    {
+        var currentMatchId = _lastSnapshot?.MatchId;
+        foreach (var item in incoming
+                     .Where(item => currentMatchId is null ||
+                                    string.Equals(item.MatchId, currentMatchId, StringComparison.Ordinal))
+                     .OrderBy(item => item.OccurredAtUtc)
+                     .ThenBy(item => item.Sequence))
+        {
+            if (string.IsNullOrWhiteSpace(item.EventId) || !_knownEventIds.Add(item.EventId))
+                continue;
+
+            _events.Insert(0, new EventRow(
+                item.EventId,
+                item.MatchId,
+                item.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss.fff"),
+                GetEventTypeLabel(item.Type),
+                item.Description,
+                $"T{item.Tick:N0}",
+                GetEventTypeBrush(item.Type)));
+
+            while (_events.Count > 200)
+            {
+                _knownEventIds.Remove(_events[^1].EventId);
+                _events.RemoveAt(_events.Count - 1);
+            }
+        }
+
+        _eventsView?.Refresh();
+        EventCount.Text = $"{_events.Count} RECENT EVENTS";
+    }
+
+    private void ClearEventTimeline()
+    {
+        _events.Clear();
+        _knownEventIds.Clear();
+        _eventsView?.Refresh();
+        if (EventCount is not null)
+            EventCount.Text = "0 RECENT EVENTS";
+    }
+
+    private bool FilterEvent(object item)
+    {
+        if (item is not EventRow eventRow)
+            return false;
+
+        var filter = (EventFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ALL";
+        return filter switch
+        {
+            "ROUND" => eventRow.TypeKey == "ROUND",
+            "COMBAT" => eventRow.TypeKey == "COMBAT",
+            "OBJECTIVE" => eventRow.TypeKey == "OBJECTIVE",
+            _ => true
+        };
+    }
+
+    private void EventFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _eventsView?.Refresh();
+    }
+
+    private static string GetEventTypeLabel(string eventType) => eventType switch
+    {
+        MatchEventTypes.RoundStarted => "ROUND STARTED",
+        MatchEventTypes.PlayerDamaged => "PLAYER DAMAGED",
+        MatchEventTypes.PlayerDied => "PLAYER ELIMINATED",
+        MatchEventTypes.BombPlanted => "C4 PLANTED",
+        MatchEventTypes.BombDefused => "C4 DEFUSED",
+        MatchEventTypes.BombExploded => "C4 EXPLODED",
+        _ => "MATCH EVENT"
+    };
+
+    private static Brush GetEventTypeBrush(string eventType) => eventType switch
+    {
+        MatchEventTypes.RoundStarted => new SolidColorBrush(Color.FromRgb(96, 165, 250)),
+        MatchEventTypes.PlayerDamaged => new SolidColorBrush(Color.FromRgb(250, 204, 21)),
+        MatchEventTypes.PlayerDied => new SolidColorBrush(Color.FromRgb(248, 113, 113)),
+        MatchEventTypes.BombPlanted => new SolidColorBrush(Color.FromRgb(251, 146, 60)),
+        MatchEventTypes.BombDefused => new SolidColorBrush(Color.FromRgb(74, 222, 128)),
+        MatchEventTypes.BombExploded => new SolidColorBrush(Color.FromRgb(248, 113, 113)),
+        _ => new SolidColorBrush(Color.FromRgb(148, 163, 184))
+    };
+
     private void ApplySnapshot(MatchSnapshot snapshot, string source)
     {
         var validationErrors = SnapshotValidator.Validate(snapshot);
@@ -327,6 +462,12 @@ public partial class MainWindow : Window
             snapshot.Tick < _lastSnapshot.Tick)
         {
             return;
+        }
+
+        if (_lastSnapshot is null ||
+            !string.Equals(_lastSnapshot.MatchId, snapshot.MatchId, StringComparison.Ordinal))
+        {
+            ClearEventTimeline();
         }
 
         if (_lastSnapshot is null ||
@@ -410,6 +551,7 @@ public partial class MainWindow : Window
     {
         _lastSnapshot = null;
         _selectedPlayerId = null;
+        ClearEventTimeline();
         _players.Clear();
         _playersView?.Refresh();
         EmptyState.Visibility = _mapImage is null ? Visibility.Visible : Visibility.Collapsed;
@@ -662,6 +804,24 @@ public partial class MainWindow : Window
         "T" => new SolidColorBrush(Color.FromRgb(245, 158, 11)),
         _ => new SolidColorBrush(Color.FromRgb(148, 163, 184))
     };
+
+    private sealed record EventRow(
+        string EventId,
+        string MatchId,
+        string TimeLabel,
+        string TypeLabel,
+        string Description,
+        string TickLabel,
+        Brush TypeBrush)
+    {
+        public string TypeKey => TypeLabel switch
+        {
+            "ROUND STARTED" => "ROUND",
+            "PLAYER DAMAGED" or "PLAYER ELIMINATED" => "COMBAT",
+            "C4 PLANTED" or "C4 DEFUSED" or "C4 EXPLODED" => "OBJECTIVE",
+            _ => "OTHER"
+        };
+    }
 
     private sealed record PlayerRow(
         string PlayerId,

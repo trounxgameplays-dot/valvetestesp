@@ -156,4 +156,89 @@ var invalidMapPoint = new[]
 Assert(!MapCalibrationFitter.TryFit(invalidMapPoint, out _, out _),
     "Map image reference coordinates outside 0..1 must be rejected.");
 
-Console.WriteLine("Project B contract and measured map-calibration smoke tests passed.");
+
+var validEvent = new MatchEvent
+{
+    EventId = "event-0001",
+    Sequence = 1,
+    ServerId = "private-test-server",
+    MatchId = "match-0001",
+    MapName = "de_example",
+    Type = MatchEventTypes.PlayerDamaged,
+    Tick = 123456,
+    OccurredAtUtc = DateTimeOffset.UtcNow,
+    RoundNumber = 4,
+    ActorPlayerId = "p-attacker",
+    ActorDisplayName = "Attacker",
+    ActorTeam = "T",
+    TargetPlayerId = "p-target",
+    TargetDisplayName = "Target",
+    TargetTeam = "CT",
+    Description = "Attacker causou 34 HP / 0 ARM em Target",
+    DamageHealth = 34,
+    DamageArmor = 0,
+    RemainingHealth = 66,
+    Weapon = "ak47",
+    Hitgroup = 1
+};
+var validEventBatch = new MatchEventBatch
+{
+    ServerId = "private-test-server",
+    Events = new[] { validEvent }
+};
+Assert(MatchEventBatchValidator.Validate(validEventBatch, "private-test-server").Count == 0,
+    "A real-shaped, server-bound match event batch should pass contract validation.");
+var serializedEvents = JsonSerializer.Serialize(validEventBatch);
+var restoredEvents = JsonSerializer.Deserialize<MatchEventBatch>(serializedEvents);
+Assert(restoredEvents is not null &&
+       MatchEventBatchValidator.Validate(restoredEvents, "private-test-server").Count == 0 &&
+       restoredEvents.Events.Count == 1 &&
+       restoredEvents.Events[0].Tick == validEvent.Tick,
+    "Match event batches must preserve tick-correlated records through JSON serialization.");
+
+var mismatchedEventBatch = new MatchEventBatch
+{
+    ServerId = "private-test-server",
+    Events = new[]
+    {
+        new MatchEvent
+        {
+            EventId = "event-0002",
+            Sequence = 2,
+            ServerId = "another-server",
+            MatchId = "match-0001",
+            MapName = "de_example",
+            Type = MatchEventTypes.RoundStarted,
+            Tick = 123457,
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+            Description = "Rodada iniciada"
+        }
+    }
+};
+Assert(MatchEventBatchValidator.Validate(mismatchedEventBatch, "private-test-server").Count > 0,
+    "Events from a different server must be rejected.");
+
+var unsupportedEventBatch = new MatchEventBatch
+{
+    ServerId = "private-test-server",
+    Events = new[]
+    {
+        new MatchEvent
+        {
+            EventId = "event-0003",
+            Sequence = 3,
+            ServerId = "private-test-server",
+            MatchId = "match-0001",
+            MapName = "de_example",
+            Type = "client_memory_read",
+            Tick = 123458,
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+            Description = "Unsupported event"
+        }
+    }
+};
+Assert(MatchEventBatchValidator.Validate(unsupportedEventBatch)
+        .Any(error => error.Contains("unsupported type", StringComparison.Ordinal)),
+    "Only the documented dedicated-server event types must be accepted.");
+
+Console.WriteLine("Project B snapshot, match-event and measured map-calibration smoke tests passed.");

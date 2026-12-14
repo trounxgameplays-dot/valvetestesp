@@ -20,6 +20,16 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="CaretBrush" Value="White"/>
         </Style>
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="{StaticResource PanelAltBrush}"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
         <Style TargetType="ComboBox">
             <Setter Property="Background" Value="#0A1222"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -114,62 +124,111 @@
                     </DockPanel>
                 </Grid>
             </Border>
-            <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="17" Padding="17">
+            <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="17" Padding="15">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0">
-                        <TextBlock Text="PLAYER ROSTER" FontSize="12" FontWeight="Bold"/>
-                        <TextBlock x:Name="PlayerCount" Text="0 PLAYERS" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
-                    </StackPanel>
-                    <StackPanel Grid.Row="1" Margin="0,14,0,10">
-                        <TextBox x:Name="PlayerSearch" Height="34" TextChanged="PlayerSearch_TextChanged" ToolTip="Filter players by name or ID"/>
-                        <ComboBox x:Name="TeamFilter" Margin="0,8,0,0" SelectedIndex="0" SelectionChanged="TeamFilter_SelectionChanged">
-                            <ComboBoxItem Content="All teams" Tag="ALL"/>
-                            <ComboBoxItem Content="Counter-Terrorists" Tag="CT"/>
-                            <ComboBoxItem Content="Terrorists" Tag="T"/>
-                            <ComboBoxItem Content="Spectators" Tag="Spectator"/>
-                        </ComboBox>
-                    </StackPanel>
-                    <Grid Grid.Row="2">
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="3,0,3,6">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="38"/><ColumnDefinition Width="38"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="PLAYER" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold"/>
-                            <TextBlock Grid.Column="1" Text="HP" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="ARM" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
-                            <TextBlock Grid.Column="3" Text="STATE" FontSize="8" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        </Grid>
-                        <ListView x:Name="PlayersList" Grid.Row="1" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" SelectionChanged="PlayersList_SelectionChanged">
-                            <ListView.ItemContainerStyle>
-                                <Style TargetType="ListViewItem">
-                                    <Setter Property="Padding" Value="5,3"/>
-                                    <Setter Property="Margin" Value="0,2"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                                </Style>
-                            </ListView.ItemContainerStyle>
-                            <ListView.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,4">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TabControl Grid.Row="0" SelectedIndex="0">
+                        <TabItem Header="ROSTER">
+                            <Grid Margin="3,12,3,0">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0">
+                                    <TextBlock Text="PLAYER ROSTER" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock x:Name="PlayerCount" Text="0 PLAYERS" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Margin="0,14,0,10">
+                                    <TextBox x:Name="PlayerSearch" Height="34" TextChanged="PlayerSearch_TextChanged" ToolTip="Filter players by name or ID"/>
+                                    <ComboBox x:Name="TeamFilter" Margin="0,8,0,0" SelectedIndex="0" SelectionChanged="TeamFilter_SelectionChanged">
+                                        <ComboBoxItem Content="All teams" Tag="ALL"/>
+                                        <ComboBoxItem Content="Counter-Terrorists" Tag="CT"/>
+                                        <ComboBoxItem Content="Terrorists" Tag="T"/>
+                                        <ComboBoxItem Content="Spectators" Tag="Spectator"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Grid Grid.Row="2">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" Margin="3,0,3,6">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="38"/><ColumnDefinition Width="38"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse Width="7" Height="7" Fill="{Binding TeamBrush}" Margin="0,0,8,0"/>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding DisplayName}" FontSize="10" FontWeight="SemiBold"/>
-                                                <TextBlock Text="{Binding Team}" FontSize="8" Foreground="{StaticResource MutedBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding Health}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Armor}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="3" Text="{Binding StateLabel}" FontSize="8" Foreground="{Binding StateBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock Text="PLAYER" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold"/>
+                                        <TextBlock Grid.Column="1" Text="HP" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="ARM" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Column="3" Text="STATE" FontSize="8" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" HorizontalAlignment="Center"/>
                                     </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </Grid>
-                    <Border Grid.Row="3" Background="{StaticResource PanelAltBrush}" CornerRadius="10" Padding="11" Margin="0,10,0,0">
+                                    <ListView x:Name="PlayersList" Grid.Row="1" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" SelectionChanged="PlayersList_SelectionChanged">
+                                        <ListView.ItemContainerStyle>
+                                            <Style TargetType="ListViewItem">
+                                                <Setter Property="Padding" Value="5,3"/>
+                                                <Setter Property="Margin" Value="0,2"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="BorderThickness" Value="0"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,4">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="38"/><ColumnDefinition Width="38"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="7" Height="7" Fill="{Binding TeamBrush}" Margin="0,0,8,0"/>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="10" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Team}" FontSize="8" Foreground="{StaticResource MutedBrush}"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Health}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Armor}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding StateLabel}" FontSize="8" Foreground="{Binding StateBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </Grid>
+                            </Grid>
+                        </TabItem>
+                        <TabItem Header="EVENT TIMELINE">
+                            <Grid Margin="3,12,3,0">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0">
+                                    <TextBlock Text="MATCH EVENT TIMELINE" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock x:Name="EventCount" Text="0 RECENT EVENTS" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                                </StackPanel>
+                                <ComboBox x:Name="EventFilter" Grid.Row="1" Margin="0,14,0,10" SelectedIndex="0" SelectionChanged="EventFilter_SelectionChanged">
+                                    <ComboBoxItem Content="All events" Tag="ALL"/>
+                                    <ComboBoxItem Content="Rounds" Tag="ROUND"/>
+                                    <ComboBoxItem Content="Combat" Tag="COMBAT"/>
+                                    <ComboBoxItem Content="Objectives" Tag="OBJECTIVE"/>
+                                </ComboBox>
+                                <ListView x:Name="EventsList" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="Padding" Value="2,3"/>
+                                            <Setter Property="Margin" Value="0,1"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#20304A" BorderThickness="0,0,0,1" Padding="5,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="63"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding TimeLabel}" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Top"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding TypeLabel}" FontSize="9" FontWeight="Bold" Foreground="{Binding TypeBrush}"/>
+                                                        <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,3,4,0"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding TickLabel}" FontSize="8" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Top"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+                    <Border Grid.Row="1" Background="{StaticResource PanelAltBrush}" CornerRadius="10" Padding="11" Margin="0,10,0,0">
                         <StackPanel>
                             <TextBlock Text="DATA PIPELINE" FontSize="9" Foreground="{StaticResource MutedBrush}" FontWeight="Bold"/>
                             <TextBlock Text="Authorized server telemetry" FontSize="10" Margin="0,4,0,0"/>
@@ -182,7 +241,7 @@
         </Grid>
         <Grid Grid.Row="3" Margin="2,10,2,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="PROJECT B  •  COMMAND 5/10  •  MEASURED MAP CALIBRATION" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="PROJECT B  •  COMMAND 6/10  •  REAL MATCH EVENT TIMELINE" FontSize="9" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="WINDOWS 11  /  X64" FontSize="9" Foreground="#60A5FA" FontWeight="Bold" VerticalAlignment="Center"/>
         </Grid>
     </Grid>

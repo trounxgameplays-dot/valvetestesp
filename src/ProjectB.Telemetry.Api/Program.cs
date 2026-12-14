@@ -18,6 +18,7 @@ if (expectedServerId.Length > 80)
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5098");
 builder.Services.AddSingleton<SnapshotStore>();
+builder.Services.AddSingleton<EventStore>();
 builder.Services.AddSignalR(options =>
 {
     options.KeepAliveInterval = TimeSpan.FromSeconds(10);
@@ -78,7 +79,18 @@ app.MapGet("/api/v1/snapshot", (SnapshotStore store) =>
     return snapshot is null ? Results.NoContent() : Results.Ok(snapshot);
 });
 
+app.MapGet("/api/v1/events", (HttpRequest request, EventStore store) =>
+{
+    var serverId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID") ?? string.Empty;
+    var matchId = request.Query["matchId"].ToString();
+    var limit = int.TryParse(request.Query["limit"], out var requestedLimit)
+        ? Math.Clamp(requestedLimit, 1, 200)
+        : 100;
+    return Results.Ok(store.GetRecent(serverId, matchId, limit));
+});
+
 app.MapPost("/api/v1/snapshot", PublishSnapshotAsync);
+app.MapPost("/api/v1/events/batch", PublishEventsAsync);
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 
 app.Run();
@@ -136,4 +148,71 @@ static async Task<IResult> PublishSnapshotAsync(
     return Results.Accepted(
         "/api/v1/snapshot",
         new { accepted = true, snapshot.MatchId, snapshot.Tick, players = snapshot.Players.Count });
+}
+
+
+static async Task<IResult> PublishEventsAsync(
+    MatchEventBatch batch,
+    HttpRequest request,
+    EventStore store,
+    IHubContext<TelemetryHub> hub,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken)
+{
+    var expectedServerId = Environment.GetEnvironmentVariable("PROJECTB_SERVER_ID");
+    if (string.IsNullOrWhiteSpace(expectedServerId))
+    {
+        return Results.Problem(
+            title: "Server identity is not configured.",
+            detail: "Set PROJECTB_SERVER_ID on the API host before accepting server events.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var headerServerId = request.Headers["X-ProjectB-ServerId"].ToString();
+    if (!string.Equals(headerServerId, expectedServerId, StringComparison.Ordinal) ||
+        !string.Equals(batch?.ServerId, expectedServerId, StringComparison.Ordinal))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    var errors = MatchEventBatchValidator.Validate(batch, expectedServerId);
+    if (errors.Count > 0)
+    {
+        return Results.ValidationProblem(
+            errors.GroupBy(e => "events").ToDictionary(g => g.Key, g => g.ToArray()));
+    }
+
+    var acceptedEvents = store.Append(batch!.Events);
+    if (acceptedEvents.Count > 0)
+    {
+        var acceptedBatch = new MatchEventBatch
+        {
+            SchemaVersion = 1,
+            ServerId = expectedServerId,
+            Events = acceptedEvents
+        };
+
+        try
+        {
+            await hub.Clients
+                .Group(TelemetryHub.GroupName(expectedServerId))
+                .SendAsync(TelemetryHub.EventsEvent, acceptedBatch, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Accepted {EventCount} match events for server {ServerId}, but the live SignalR broadcast failed.",
+                acceptedEvents.Count,
+                expectedServerId);
+        }
+    }
+
+    return Results.Accepted(
+        "/api/v1/events",
+        new { accepted = acceptedEvents.Count, received = batch.Events.Count });
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -33,11 +34,17 @@ public sealed class ProjectBObserverPlugin : BasePlugin
     private int _sendInProgress;
     private string? _lastMapWarning;
     private DateTimeOffset _lastNetworkWarning = DateTimeOffset.MinValue;
+    private readonly ConcurrentQueue<MatchEvent> _pendingEvents = new();
+    private int _queuedEventCount;
+    private int _eventSendInProgress;
+    private long _eventSequence;
+    private int _roundNumber;
+    private DateTimeOffset _nextEventRetryUtc = DateTimeOffset.MinValue;
 
     public override string ModuleName => "Project B Server Telemetry Adapter";
-    public override string ModuleVersion => "1.1.0";
+    public override string ModuleVersion => "1.2.0";
     public override string ModuleAuthor => "Project B";
-    public override string ModuleDescription => "Authenticated server-side CS2 telemetry and administrator-assisted map calibration.";
+    public override string ModuleDescription => "Authenticated server-side CS2 telemetry, measured map calibration and match event timeline.";
 
     public override void Load(bool hotReload)
     {
@@ -74,7 +81,9 @@ public sealed class ProjectBObserverPlugin : BasePlugin
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-ProjectB-ServerId", _config.ServerId);
             _shutdown = new CancellationTokenSource();
 
+            RegisterGameEventHandlers();
             AddTimer(_config.CaptureIntervalMs / 1000.0f, CaptureAndQueue, TimerFlags.REPEAT);
+            AddTimer(0.5f, FlushQueuedEvents, TimerFlags.REPEAT);
 
             Logger.LogInformation(
                 "Project B adapter loaded for server {ServerId}. Match ID: {MatchId}. Capture interval: {Interval} ms.",
@@ -343,6 +352,297 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         }
     }
 
+
+    private void RegisterGameEventHandlers()
+    {
+        RegisterEventHandler<EventRoundStart>((@event, _) =>
+        {
+            var round = Interlocked.Increment(ref _roundNumber);
+            var objective = string.IsNullOrWhiteSpace(@event.Objective)
+                ? "não informado"
+                : @event.Objective.Trim();
+            QueueMatchEvent(
+                MatchEventTypes.RoundStarted,
+                $"Rodada {round} iniciada · objetivo {objective} · limite {@event.Timelimit}s");
+            return HookResult.Continue;
+        });
+
+        RegisterEventHandler<EventPlayerHurt>((@event, _) =>
+        {
+            var actorName = GetEventPlayerName(@event.Attacker) ?? "Ambiente";
+            var targetName = GetEventPlayerName(@event.Userid) ?? "jogador";
+            var weapon = LimitEventText(@event.Weapon, 40);
+
+            QueueMatchEvent(
+                MatchEventTypes.PlayerDamaged,
+                $"{actorName} causou {Math.Max(@event.DmgHealth, 0)} HP / {Math.Max(@event.DmgArmor, 0)} ARM em {targetName}",
+                actor: @event.Attacker,
+                target: @event.Userid,
+                damageHealth: Math.Clamp(@event.DmgHealth, 0, 100),
+                damageArmor: Math.Clamp(@event.DmgArmor, 0, 100),
+                remainingHealth: Math.Clamp(@event.Health, 0, 100),
+                weapon: weapon,
+                hitgroup: Math.Clamp(@event.Hitgroup, 0, 10));
+            return HookResult.Continue;
+        });
+
+        RegisterEventHandler<EventPlayerDeath>((@event, _) =>
+        {
+            var attackerName = GetEventPlayerName(@event.Attacker);
+            var victimName = GetEventPlayerName(@event.Userid) ?? "jogador";
+            var weapon = LimitEventText(@event.Weapon, 40);
+            var action = attackerName is null
+                ? $"{victimName} morreu"
+                : $"{attackerName} eliminou {victimName}";
+            var headshot = @event.Headshot;
+
+            QueueMatchEvent(
+                MatchEventTypes.PlayerDied,
+                $"{action} com {weapon}{(headshot ? " · headshot" : string.Empty)}",
+                actor: @event.Attacker,
+                target: @event.Userid,
+                damageHealth: Math.Clamp(@event.DmgHealth, 0, 100),
+                damageArmor: Math.Clamp(@event.DmgArmor, 0, 100),
+                remainingHealth: 0,
+                weapon: weapon,
+                hitgroup: Math.Clamp(@event.Hitgroup, 0, 10),
+                headshot: headshot);
+            return HookResult.Continue;
+        });
+
+        RegisterEventHandler<EventBombPlanted>((@event, _) =>
+        {
+            var site = GetBombSiteLabel(@event.Site);
+            var playerName = GetEventPlayerName(@event.Userid) ?? "jogador";
+            QueueMatchEvent(
+                MatchEventTypes.BombPlanted,
+                $"{playerName} plantou a C4 no bombsite {site}",
+                actor: @event.Userid,
+                objectiveSite: site);
+            return HookResult.Continue;
+        });
+
+        RegisterEventHandler<EventBombDefused>((@event, _) =>
+        {
+            var site = GetBombSiteLabel(@event.Site);
+            var playerName = GetEventPlayerName(@event.Userid) ?? "jogador";
+            QueueMatchEvent(
+                MatchEventTypes.BombDefused,
+                $"{playerName} desarmou a C4 no bombsite {site}",
+                actor: @event.Userid,
+                objectiveSite: site);
+            return HookResult.Continue;
+        });
+
+        RegisterEventHandler<EventBombExploded>((@event, _) =>
+        {
+            var site = GetBombSiteLabel(@event.Site);
+            var playerName = GetEventPlayerName(@event.Userid);
+            var description = playerName is null
+                ? $"A C4 explodiu no bombsite {site}"
+                : $"A C4 plantada por {playerName} explodiu no bombsite {site}";
+            QueueMatchEvent(
+                MatchEventTypes.BombExploded,
+                description,
+                actor: @event.Userid,
+                objectiveSite: site);
+            return HookResult.Continue;
+        });
+    }
+
+    private void QueueMatchEvent(
+        string eventType,
+        string description,
+        CCSPlayerController? actor = null,
+        CCSPlayerController? target = null,
+        int? damageHealth = null,
+        int? damageArmor = null,
+        int? remainingHealth = null,
+        string? weapon = null,
+        int? hitgroup = null,
+        bool? headshot = null,
+        string? objectiveSite = null)
+    {
+        var config = _config;
+        if (config is null || _httpClient is null || _shutdown is null || _shutdown.IsCancellationRequested)
+            return;
+
+        var actorIdentity = CaptureEventPlayer(actor, config);
+        var targetIdentity = CaptureEventPlayer(target, config);
+        var mapName = Server.MapName;
+        if (string.IsNullOrWhiteSpace(mapName))
+            return;
+
+        var item = new MatchEvent
+        {
+            EventId = Guid.NewGuid().ToString("N"),
+            Sequence = Interlocked.Increment(ref _eventSequence),
+            SchemaVersion = 1,
+            ServerId = config.ServerId,
+            MatchId = config.MatchId,
+            MapName = LimitEventText(mapName, 80),
+            Type = eventType,
+            Tick = (ulong)Math.Max(Server.TickCount, 0),
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+            RoundNumber = Math.Max(Volatile.Read(ref _roundNumber), 0),
+            ActorPlayerId = actorIdentity?.PlayerId,
+            ActorDisplayName = actorIdentity?.DisplayName,
+            ActorTeam = actorIdentity?.Team,
+            TargetPlayerId = targetIdentity?.PlayerId,
+            TargetDisplayName = targetIdentity?.DisplayName,
+            TargetTeam = targetIdentity?.Team,
+            Description = LimitEventText(description, 180),
+            DamageHealth = damageHealth,
+            DamageArmor = damageArmor,
+            RemainingHealth = remainingHealth,
+            Weapon = weapon,
+            Hitgroup = hitgroup,
+            Headshot = headshot,
+            ObjectiveSite = objectiveSite
+        };
+
+        _pendingEvents.Enqueue(item);
+        var pending = Interlocked.Increment(ref _queuedEventCount);
+        while (pending > 2000 && _pendingEvents.TryDequeue(out _))
+            pending = Interlocked.Decrement(ref _queuedEventCount);
+    }
+
+    private void FlushQueuedEvents()
+    {
+        if (_config is null ||
+            _httpClient is null ||
+            _shutdown is null ||
+            _shutdown.IsCancellationRequested ||
+            DateTimeOffset.UtcNow < _nextEventRetryUtc ||
+            Interlocked.CompareExchange(ref _eventSendInProgress, 1, 0) != 0)
+        {
+            return;
+        }
+
+        var items = new List<MatchEvent>(50);
+        while (items.Count < 50 && _pendingEvents.TryDequeue(out var item))
+        {
+            Interlocked.Decrement(ref _queuedEventCount);
+            items.Add(item);
+        }
+
+        if (items.Count == 0)
+        {
+            Interlocked.Exchange(ref _eventSendInProgress, 0);
+            return;
+        }
+
+        _ = SendEventBatchAsync(items, _shutdown.Token);
+    }
+
+    private async Task SendEventBatchAsync(List<MatchEvent> items, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var batch = new MatchEventBatch
+            {
+                SchemaVersion = 1,
+                ServerId = _config!.ServerId,
+                Events = items
+            };
+
+            using var response = await _httpClient!.PostAsJsonAsync(
+                "api/v1/events/batch",
+                batch,
+                JsonOptions,
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                RequeueEvents(items);
+                _nextEventRetryUtc = DateTimeOffset.UtcNow.AddSeconds(10);
+                WarnNetworkOrCalibration(
+                    $"Project B API rejeitou o lote de eventos com HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). Os eventos continuam na fila para nova tentativa.");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Plugin is unloading.
+        }
+        catch (Exception exception)
+        {
+            RequeueEvents(items);
+            _nextEventRetryUtc = DateTimeOffset.UtcNow.AddSeconds(5);
+            WarnNetworkOrCalibration($"Não foi possível enviar os eventos da partida ao Project B: {exception.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _eventSendInProgress, 0);
+        }
+    }
+
+    private void RequeueEvents(IEnumerable<MatchEvent> items)
+    {
+        foreach (var item in items.OrderBy(item => item.Sequence))
+        {
+            _pendingEvents.Enqueue(item);
+            Interlocked.Increment(ref _queuedEventCount);
+        }
+
+        while (Volatile.Read(ref _queuedEventCount) > 2000 && _pendingEvents.TryDequeue(out _))
+            Interlocked.Decrement(ref _queuedEventCount);
+    }
+
+    private static PlayerEventIdentity? CaptureEventPlayer(CCSPlayerController? controller, AdapterConfig config)
+    {
+        try
+        {
+            if (controller is null || !controller.IsValid)
+                return null;
+
+            var rawId = controller.NetworkIDString;
+            if (controller.IsBot || string.IsNullOrWhiteSpace(rawId))
+                rawId = $"slot:{controller.Slot}";
+
+            var name = string.IsNullOrWhiteSpace(controller.PlayerName)
+                ? $"Player {controller.Slot}"
+                : controller.PlayerName.Trim();
+
+            return new PlayerEventIdentity(
+                CreatePseudonymousPlayerId(config, rawId),
+                LimitEventText(name, 40),
+                MapTeam(controller.Team));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? GetEventPlayerName(CCSPlayerController? controller)
+    {
+        try
+        {
+            if (controller is null || !controller.IsValid || string.IsNullOrWhiteSpace(controller.PlayerName))
+                return null;
+            return LimitEventText(controller.PlayerName.Trim(), 40);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string GetBombSiteLabel(int site) => site switch
+    {
+        0 => "A",
+        1 => "B",
+        _ => $"#{site}"
+    };
+
+    private static string LimitEventText(string? value, int maximumLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+        var trimmed = value.Trim();
+        return trimmed.Length <= maximumLength ? trimmed : trimmed[..maximumLength];
+    }
+
     private void CaptureAndQueue()
     {
         if (_config is null || _httpClient is null || _shutdown is null || _shutdown.IsCancellationRequested)
@@ -516,6 +816,8 @@ public sealed class ProjectBObserverPlugin : BasePlugin
         public DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
         public List<MapCalibrationReferencePoint> Points { get; } = new();
     }
+
+    private sealed record PlayerEventIdentity(string PlayerId, string DisplayName, string Team);
 
     private sealed class AdapterConfig
     {

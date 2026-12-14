@@ -5,6 +5,7 @@ namespace ProjectB.Telemetry.Api;
 public sealed class TelemetryHub(IConfiguration configuration) : Hub
 {
     public const string SnapshotEvent = "snapshot";
+    public const string EventsEvent = "events";
 
     public static string GroupName(string serverId) => $"server:{serverId}";
 

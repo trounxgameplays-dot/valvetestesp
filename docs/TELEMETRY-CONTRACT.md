@@ -73,3 +73,20 @@ Player IDs are HMAC-SHA256 pseudonyms scoped to the server and API token. Raw St
 - 204: no snapshot received yet.
 
 This is a separate operator dashboard for a private server the operator owns or administers, not an in-game client overlay. It does not attach to or modify the CS2 client process.
+
+
+## Match event stream (Command 6)
+
+The dedicated-server adapter registers CounterStrikeSharp handlers for round start, player hurt, player death, bomb planted, bomb defused and bomb exploded. The plugin copies the event values while the handler is running, stamps the current server tick and UTC time, and queues bounded batches for POST /api/v1/events/batch. It does not retain a CounterStrikeSharp GameEvent object beyond its callback.
+
+Each event contains:
+- serverId, matchId, mapName, eventId and a monotonic adapter sequence;
+- event type, server tick, UTC occurrence time and round number;
+- optional actor and target names, teams and server-scoped HMAC player pseudonyms;
+- a concise description plus applicable damage, health, weapon, hitgroup, headshot or bombsite fields.
+
+The event batch uses the same Bearer token and X-ProjectB-ServerId binding as snapshots. The API validates every record, de-duplicates event IDs, stores the latest 2,500 events in a bounded in-memory ring, and broadcasts accepted batches to the server's SignalR group. GET /api/v1/events?matchId=<matchId>&limit=150 supplies the HTTP fallback used by the desktop. The operator desktop shows a recent-event timeline with round, combat and objective filters.
+
+The API ring buffer is intentionally volatile in Command 6. Command 8 adds durable SQLite persistence, audit history and retention policies. Event examples in this document describe the wire format only; CI fixtures are contract tests, not simulated live match telemetry.
+
+No CS2 client process attachment, process memory access, injection, kernel driver or in-game overlay is part of this implementation.

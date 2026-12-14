@@ -1,6 +1,6 @@
 # Project B — Server Observer
 
-Command 5/10 · Authenticated CS2 server telemetry with measured map calibration  
+Command 6/10 · Authenticated CS2 server telemetry, measured map calibration and real match events  
 Windows 11 x64 · .NET 10 LTS · WPF desktop + ASP.NET Core API + CounterStrikeSharp CS2 plugin
 
 Project B is an operator-facing server-observability application. It displays real snapshots sent by a CounterStrikeSharp plugin running inside a CS2 dedicated server that the operator owns or is authorized to administer. The application does not attach to, read or write the CS2 client process, does not inject into the game, and does not install drivers or in-game overlays.
@@ -12,6 +12,9 @@ Project B is an operator-facing server-observability application. It displays re
 - Server-scoped HMAC pseudonymous player identifiers; raw Steam identifiers are not sent to the API.
 - Authenticated SignalR push transport with server-scoped subscriptions, heartbeat, reconnect and HTTP fallback.
 - Multi-point affine map calibration from operator-selected map-image landmarks paired with actual server-world positions.
+- Real server game-event timeline: round starts, player damage, player deaths, C4 plant, defuse and explosion, correlated with server ticks.
+- Authenticated event batches over the existing server token and server identity, delivered to the desktop over SignalR with HTTP fallback.
+- Server-scoped pseudonymous player references in event records; raw Steam identifiers are not transmitted.
 - Calibration quality metrics, reference point history and persistent server-local map transforms.
 - Legacy axis-aligned map bounds remain compatible.
 - No mock players, fabricated positions or guessed map transforms.
@@ -73,7 +76,7 @@ Edit that server-local file with the API URL, 32+ character token, server ID and
 
 Use `!projectb_calibrate_status` to view progress and `!projectb_calibrate_cancel` to discard an unsaved session. A bad fit is not saved. Existing calibration remains intact.
 
-Full instructions and the command list are in `docs/COMMAND-5.md`. The desktop does not invent or download map imagery; use a map image you are authorized to use, and keep it unchanged while calibrating.
+Full calibration instructions are in `docs/COMMAND-5.md`; event capture and timeline details are in `docs/COMMAND-6.md`. The desktop does not invent or download map imagery; use a map image you are authorized to use, and keep it unchanged while calibrating.
 
 ## Build and tests
 
@@ -85,4 +88,4 @@ dotnet publish .\src\ProjectB.Telemetry.Api\ProjectB.Telemetry.Api.csproj -c Rel
 dotnet publish .\src\ProjectB.Desktop\ProjectB.Desktop.csproj -c Release -o artifacts/desktop
 ```
 
-GitHub Actions uploads the Windows x64 API, desktop and server plugin together as `ProjectB-Windows-x64`. A green CI build verifies compilation, affine mathematics and packaging. It does not claim that any CS2 server has been connected or any map has been calibrated; those are verified on the authorized server with the operator's real map image and credentials.
+GitHub Actions uploads the Windows x64 API, desktop and server plugin together as `ProjectB-Windows-x64`. A green CI build verifies compilation, event contract validation, affine mathematics and packaging. It does not claim that any CS2 server has been connected, any match events have been received from a live match, or any map has been calibrated; those are verified on the authorized server with the operator's real map image and credentials.
