@@ -3,20 +3,54 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using ProjectB.Contracts;
 
 namespace ProjectB.Overlay;
 
 /// <summary>
-/// Receives the dedicated-server bot-only feed on loopback. It never binds to
-/// a LAN interface and requires the per-installation bearer token.
+/// Receives the dedicated-server feed. Local mode binds to loopback.
+/// Private-network mode binds to one explicitly selected interface and accepts
+/// traffic only from the configured dedicated-server IPv4 address.
 /// </summary>
 public sealed class BotEspHttpReceiver : IAsyncDisposable
 {
     public const int DefaultPort = 5106;
-    private readonly TcpListener _listener = new(IPAddress.Loopback, DefaultPort);
+
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly IPAddress _bindAddress;
+    private readonly IPAddress? _allowedRemoteAddress;
     private Task? _loop;
     private string _expectedToken = string.Empty;
+
+    public BotEspHttpReceiver(IPAddress bindAddress, IPAddress? allowedRemoteAddress)
+    {
+        ArgumentNullException.ThrowIfNull(bindAddress);
+
+        if (bindAddress.AddressFamily != AddressFamily.InterNetwork ||
+            IPAddress.Any.Equals(bindAddress) ||
+            IPAddress.Broadcast.Equals(bindAddress))
+        {
+            throw new ArgumentException("O receiver deve usar um IPv4 específico, nunca 0.0.0.0 ou broadcast.", nameof(bindAddress));
+        }
+
+        var localMode = IPAddress.IsLoopback(bindAddress);
+        if (!localMode && (!BotEspNetworkSettings.IsPrivateOrVpnIPv4(bindAddress) ||
+                           allowedRemoteAddress is null))
+        {
+            throw new ArgumentException("A escuta remota exige um IP privado/VPN específico e um IP de origem autorizado.", nameof(bindAddress));
+        }
+
+        if (allowedRemoteAddress is not null &&
+            !BotEspNetworkSettings.IsPrivateOrVpnIPv4(allowedRemoteAddress))
+        {
+            throw new ArgumentException("O IP autorizado do servidor deve ser privado/VPN.", nameof(allowedRemoteAddress));
+        }
+
+        _bindAddress = bindAddress;
+        _allowedRemoteAddress = allowedRemoteAddress;
+        _listener = new TcpListener(bindAddress, DefaultPort);
+    }
 
     public Task StartAsync(string expectedToken, Func<string, Task<bool>> onPayload)
     {
@@ -65,6 +99,12 @@ public sealed class BotEspHttpReceiver : IAsyncDisposable
                 client.ReceiveTimeout = 3000;
                 client.SendTimeout = 3000;
                 await using var stream = client.GetStream();
+
+                if (!IsAllowedSource(client))
+                {
+                    await RespondAsync(stream, 403, "Forbidden", cancellationToken);
+                    return;
+                }
 
                 var header = new MemoryStream();
                 var one = new byte[1];
@@ -173,10 +213,24 @@ public sealed class BotEspHttpReceiver : IAsyncDisposable
                 }
                 catch
                 {
-                    // A malformed local request must not terminate the receiver.
+                    // A malformed request must not terminate the receiver.
                 }
             }
         }
+    }
+
+    private bool IsAllowedSource(TcpClient client)
+    {
+        if (client.Client.RemoteEndPoint is not IPEndPoint remote)
+            return false;
+
+        var address = remote.Address.IsIPv4MappedToIPv6
+            ? remote.Address.MapToIPv4()
+            : remote.Address;
+
+        return _allowedRemoteAddress is null
+            ? IPAddress.IsLoopback(address)
+            : address.Equals(_allowedRemoteAddress);
     }
 
     private static bool TokenMatches(string supplied, string expected)
