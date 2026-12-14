@@ -12,6 +12,7 @@ namespace ProjectB.Contracts;
 public sealed record GsiHudSnapshot
 {
     public DateTimeOffset UpdatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+    public string? ProviderSteamId { get; init; }
     public string? MapName { get; init; }
     public string? MapPhase { get; init; }
     public string? RoundPhase { get; init; }
@@ -114,6 +115,7 @@ public sealed class GsiStateAccumulator
 
     private static GsiHudSnapshot Project(JsonObject state)
     {
+        var provider = state["provider"];
         var map = state["map"];
         var round = state["round"];
         var player = state["player"];
@@ -146,6 +148,7 @@ public sealed class GsiStateAccumulator
         return new GsiHudSnapshot
         {
             UpdatedAtUtc = DateTimeOffset.UtcNow,
+            ProviderSteamId = ReadString(provider?["steamid"]),
             MapName = ReadString(map?["name"]),
             MapPhase = ReadString(map?["phase"]),
             RoundPhase = ReadString(round?["phase"]),
