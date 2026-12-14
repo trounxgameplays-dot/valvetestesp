@@ -61,7 +61,7 @@
 | 31 | Verificar target framework e RID | net10.0-windows, win-x64 e WPF. |
 | 32 | Confirmar dependências publicadas | Manifesto de arquivos do publish. |
 | 33 | Validar extração de bibliotecas nativas | Conferir dependências WPF no pacote final. |
-| 34 | Executar smoke test de inicialização em Windows | Processo permanece vivo e cria log de startup. |
+| 34 | Executar scripts/Test-ProjectBOverlayLaunch.ps1 em Windows | Processo permanece vivo e cria log de startup; falha retorna ExitCode e últimas linhas do log. |
 | 35 | Capturar exceções de startup | Log com tipo, stack trace e código de saída. |
 | 36 | Validar diretório de dados | %LOCALAPPDATA%\ProjectB criado sem gravar em Program Files. |
 | 37 | Validar encerramento | Timers, listeners e janelas finalizados. |
@@ -163,7 +163,8 @@
 
 1. Usar scripts/Inspect-CS2ClientModule.ps1 para produzir o JSON estático de client.dll.
 2. Usar scripts/Test-WSVEnvironment.ps1 para registrar o estado de portas, GSI, processo e plugin.
-3. Executar a build da branch WSV e guardar run ID, conclusão e artefatos.
-4. Só então avançar para os comandos 31–40 com teste real do overlay em Windows.
+3. Usar scripts/Test-ProjectBOverlayLaunch.ps1 -ExePath '<caminho do ProjectB-Overlay-0.13.0.exe>' para verificar inicialização no Windows.
+4. Executar a build da branch WSV e guardar run ID, conclusão e artefatos.
+5. Só então avançar para os comandos 31–40 com teste real do overlay em Windows.
 
 **Não confundir:** build CI aprovada comprova compilação/testes automatizados, não funcionamento end-to-end no host do operador.
